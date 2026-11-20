@@ -61,6 +61,7 @@ def compute_metrics(y_true, y_prob, threshold=0.5):
         fpr, tpr, _ = roc_curve(y_true, y_prob)
         out["eer"] = _eer(fpr, tpr)
         out["tpr_at_fpr1"] = float(np.interp(0.01, fpr, tpr))
+        out["tpr_at_fpr10"] = float(np.interp(0.10, fpr, tpr))
 
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
     out.update(

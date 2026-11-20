@@ -24,7 +24,7 @@ def print_metrics(tag, m):
         f"[{tag:<10s}] n={m['n']:<5d} thr={m['threshold']:.4f} f1={m['f1']:.4f} "
         f"acc={m['acc']:.4f} auc={m.get('auc', 0):.4f} "
         f"fpr={m['fpr']:.4f} recall={m['recall']:.4f} prec={m['precision']:.4f} "
-        f"tpr@fpr1={m.get('tpr_at_fpr1', 0):.4f}"
+        f"tpr@fpr1={m.get('tpr_at_fpr1', 0):.4f} tpr@fpr10={m.get('tpr_at_fpr10', 0):.4f}"
     )
 
 
