@@ -10,7 +10,8 @@ IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 class DeepfakeDataset(Dataset):
-    def __init__(self, manifest, size=224, train=False, degrade="none", train_degrade=True):
+    def __init__(self, manifest, size=224, train=False, degrade="none",
+                 train_degrade=True, degrade_prob=0.5):
         self.rows = []
         with open(manifest, newline="") as f:
             import csv
@@ -20,6 +21,7 @@ class DeepfakeDataset(Dataset):
         self.train = train
         self.degrade = degrade
         self.train_degrade = train_degrade
+        self.degrade_prob = degrade_prob
 
     def __len__(self):
         return len(self.rows)
@@ -33,7 +35,7 @@ class DeepfakeDataset(Dataset):
         if self.train:
             if np.random.rand() < 0.5:
                 img = cv2.flip(img, 1)
-            if self.train_degrade:
+            if self.train_degrade and np.random.rand() < self.degrade_prob:
                 img = random_degradation(img)
         elif self.degrade != "none":
             img = apply_degradation(img, self.degrade)

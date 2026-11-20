@@ -24,7 +24,16 @@ def ensure_model(path: Path) -> Path:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         print(f"下载 YuNet: {path}")
-        urllib.request.urlretrieve(YUNET_URL, path)
+        try:
+            urllib.request.urlretrieve(YUNET_URL, path)
+        except Exception as e:  # noqa: BLE001
+            raise SystemExit(
+                f"YuNet 下载失败（{e}）。\n"
+                f"请手动下载这个文件，放到 {path}：\n  {YUNET_URL}\n"
+                f"如果 GitHub 打不开，用镜像：\n"
+                f"  https://ghfast.top/https://raw.githubusercontent.com/opencv/opencv_zoo/main/"
+                f"models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+            ) from e
     return path
 
 
@@ -65,7 +74,7 @@ def main():
     ap.add_argument("--out", default="data/frames")
     ap.add_argument("--manifest", default="data/manifest.csv")
     ap.add_argument("--size", type=int, default=256)
-    ap.add_argument("--fps", type=float, default=1.0, help="每秒抽几帧")
+    ap.add_argument("--fps", type=float, default=2.0, help="每秒抽几帧（FF++ 300 帧约 10 秒）")
     ap.add_argument("--max-frames", type=int, default=20, help="每条视频最多存几帧")
     ap.add_argument("--limit-per-method", type=int, default=0, help="调试用，每个方法只处理 N 条")
     ap.add_argument("--model", default="models/face_detection_yunet_2023mar.onnx")

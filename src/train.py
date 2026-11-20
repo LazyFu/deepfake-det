@@ -15,7 +15,7 @@ from tqdm import tqdm
 
 from src.dataset import DeepfakeDataset
 from src.engine import evaluate
-from src.metrics import compute_metrics, threshold_at_fpr
+from src.metrics import compute_metrics, threshold_at_best_f1, threshold_at_fpr
 from src.model import DualStream
 
 
@@ -31,13 +31,28 @@ def load_config(path):
         return yaml.safe_load(f)
 
 
-def build_loaders(cfg):
+def class_weights_from_csv(path):
+    """按类别频率的倒数给权重，缓解真假 1:2 不平衡导致的偏置。"""
+    labels = []
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            labels.append(int(row["label"]))
+    counts = np.bincount(labels, minlength=2).astype(np.float64)
+    w = len(labels) / (2.0 * np.maximum(counts, 1.0))
+    print(f"类别权重: real={w[0]:.3f} fake={w[1]:.3f} (n={len(labels)})")
+    return torch.tensor(w, dtype=torch.float32)
+
+
+def build_loaders(cfg, train_csv, val_csv):
     size = cfg["data"]["image_size"]
     workers = cfg["data"]["num_workers"]
     bs = cfg["train"]["batch_size"]
+    degrade_prob = float(cfg["train"].get("degrade_prob", 0.5))
 
-    train_ds = DeepfakeDataset("data/splits/train.csv", size=size, train=True)
-    val_ds = DeepfakeDataset("data/splits/val.csv", size=size, train=False)
+    train_ds = DeepfakeDataset(
+        train_csv, size=size, train=True, degrade_prob=degrade_prob
+    )
+    val_ds = DeepfakeDataset(val_csv, size=size, train=False)
     train_loader = DataLoader(
         train_ds, batch_size=bs, shuffle=True, num_workers=workers,
         pin_memory=True, drop_last=True,
@@ -59,6 +74,9 @@ def main():
     ap.add_argument("--rgb-only", action="store_true")
     ap.add_argument("--no-gate", action="store_true")
     ap.add_argument("--consistency", type=float, default=None)
+    ap.add_argument("--class-weight", action="store_true", help="启用类别加权（cfg 里也开了）")
+    ap.add_argument("--train-csv", default="data/splits/train.csv")
+    ap.add_argument("--val-csv", default="data/splits/val.csv")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -85,7 +103,7 @@ def main():
     with open(out_dir / "config.yaml", "w") as f:
         yaml.safe_dump(cfg, f, allow_unicode=True)
 
-    train_loader, val_loader = build_loaders(cfg)
+    train_loader, val_loader = build_loaders(cfg, args.train_csv, args.val_csv)
     print(f"train batches={len(train_loader)}  val batches={len(val_loader)}")
 
     model = DualStream(
@@ -105,7 +123,11 @@ def main():
     consistency = float(cfg["train"]["consistency"])
     patience = int(cfg["train"]["patience"])
 
-    best_f1, best_epoch, bad = -1.0, -1, 0
+    use_cw = bool(cfg["train"].get("class_weight", False)) or args.class_weight
+    cls_w = class_weights_from_csv(args.train_csv).to(device) if use_cw else None
+
+    # 用 AUC 选模型：AUC 衡量排序能力，不依赖阈值；用 F1@FPR1% 选会把模型带偏。
+    best_score, best_epoch, bad = -1.0, -1, 0
     history = []
 
     for epoch in range(1, cfg["train"]["epochs"] + 1):
@@ -121,7 +143,7 @@ def main():
             ctx = torch.autocast("cuda") if use_amp else nullcontext()
             with ctx:
                 logits = model(x)
-                loss = F.cross_entropy(logits, y)
+                loss = F.cross_entropy(logits, y, weight=cls_w)
                 if consistency > 0:
                     x2 = x + 0.05 * torch.randn_like(x)
                     logits2 = model(x2)
@@ -154,15 +176,16 @@ def main():
         history.append(m)
 
         print(
-            f"[val] epoch {epoch} f1={m['f1']:.4f} acc={m['acc']:.4f} "
-            f"auc={m.get('auc', 0):.4f} fpr={m['fpr']:.4f} thr={thr:.4f}"
+            f"[val] epoch {epoch} auc={m.get('auc', 0):.4f} f1@fpr1={m['f1']:.4f} "
+            f"acc={m['acc']:.4f} fpr={m['fpr']:.4f} thr={thr:.4f}"
         )
 
-        if m["f1"] > best_f1:
-            best_f1, best_epoch, bad = m["f1"], epoch, 0
+        score = float(m.get("auc", m["f1"]))
+        if score > best_score:
+            best_score, best_epoch, bad = score, epoch, 0
             torch.save(
                 {"model": model.state_dict(), "cfg": cfg, "epoch": epoch,
-                 "val_f1": best_f1, "threshold": thr},
+                 "val_auc": m.get("auc"), "val_f1": m["f1"], "threshold": thr},
                 out_dir / "best.pt",
             )
         else:
@@ -180,11 +203,15 @@ def main():
     model.load_state_dict(ckpt["model"])
     labels, probs = evaluate(model, val_loader, device)
     thr = threshold_at_fpr(labels, probs, 0.01)
-    ckpt["threshold"] = thr
+    thr_f1 = threshold_at_best_f1(labels, probs)
+    ckpt["threshold"] = thr          # 满足 FPR<=1% 的阈值（部署默认）
+    ckpt["threshold_f1"] = thr_f1    # 验证集 F1 最大的阈值（报告对照）
     torch.save(ckpt, out_dir / "best.pt")
 
     result = compute_metrics(labels, probs, thr)
     result["best_epoch"] = best_epoch
+    result["best_val_auc"] = best_score
+    result["threshold_f1"] = thr_f1
     with open(out_dir / "val_metrics.json", "w") as f:
         json.dump(result, f, indent=2)
     print(json.dumps(result, indent=2))

@@ -10,3 +10,6 @@ wheels/
 .venv
 
 chunk*
+
+*.jpg
+*.mp4

@@ -18,6 +18,8 @@ train:
   amp: true
   consistency: 0.0
   patience: 4
+  degrade_prob: 0.5
+  class_weight: true
   out_dir: runs
 
 eval:

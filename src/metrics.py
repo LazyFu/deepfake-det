@@ -28,6 +28,20 @@ def threshold_at_fpr(y_true, y_prob, target_fpr=0.01):
     return float(thr[valid[-1]])
 
 
+def threshold_at_best_f1(y_true, y_prob):
+    """在给定数据上取使 F1 最大的阈值（只用于验证集/分析，不要用于测试集调参）。"""
+    from sklearn.metrics import precision_recall_curve
+
+    y_true = np.asarray(y_true).astype(int)
+    if len(np.unique(y_true)) < 2:
+        return 0.5
+    prec, rec, thr = precision_recall_curve(y_true, y_prob)
+    f1 = 2 * prec * rec / np.maximum(prec + rec, 1e-12)
+    if len(thr) == 0:
+        return 0.5
+    return float(thr[int(np.argmax(f1[:-1]))])
+
+
 def compute_metrics(y_true, y_prob, threshold=0.5):
     y_true = np.asarray(y_true).astype(int)
     y_prob = np.asarray(y_prob, dtype=np.float64)
