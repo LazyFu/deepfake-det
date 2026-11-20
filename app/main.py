@@ -44,9 +44,11 @@ def _save_png(path: Path, img: np.ndarray) -> None:
 
 @app.get("/")
 def index(request: Request):
+    # Starlette 1.x 的新签名：TemplateResponse(request, name, context)
     return templates.TemplateResponse(
+        request,
         "index.html",
-        {"request": request, "ckpt": CKPT,
+        {"ckpt": CKPT,
          "threshold_strict": detector.threshold,
          "threshold_f1": detector.threshold_f1},
     )
