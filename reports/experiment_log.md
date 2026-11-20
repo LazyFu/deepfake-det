@@ -298,3 +298,16 @@ FastAPI + 单页 + PDF 报告 + 审计日志。
 | 图：Grad-CAM + 频谱图 | E6 | 定性 |
 | 表：deletion/insertion AUC | E6 | 定量 |
 | 表：时延/吞吐 | E7 | p50/p95 |
+
+---
+
+## 5. 工程问题记录
+
+### B1 · 门控分支张量维度错误（E3 首次运行时）
+
+- **现象**：`RuntimeError: Tensors must have same number of dimensions: got 2 and 4`
+- **原因**：高频能量 `hf` 的形状是 `(B,1,1,1)`，直接送进 `Linear(1,16)` 后仍是 `(B,1,1,1)`；
+  再与频域特征 `(B,256)` 相乘时，PyTorch 从右往左对齐广播，得到 `(B,1,B,256)`，维度变成 4。
+- **修复**：进入门控前 `hf.flatten(1)`，把形状压成 `(B,1)`，乘法结果回到 `(B,256)`。
+- **为什么基线没暴露**：`--rgb-only` 时 `use_gate=False`，根本不执行这段代码。
+- **教训**：改完网络结构，先用随机张量跑一次 5 秒的 shape 自检，再启动长训练。
