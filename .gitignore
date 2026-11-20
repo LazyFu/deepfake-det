@@ -13,3 +13,15 @@ chunk*
 
 *.jpg
 *.mp4
+
+# 训练产物与运行时数据（体积大，不入库）
+runs/
+data/raw/
+data/frames/
+data/app/
+data/*.log
+data/*.csv
+reports/batch.csv
+.tools/
+.venv-data/
+*.log

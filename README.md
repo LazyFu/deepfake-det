@@ -1,121 +1,103 @@
 # 深度伪造检测课程设计
 
-空域-频域双流 + 质量感知门控 + 可解释分析系统。
-
-数据：FF++ C23（HuggingFace 镜像 `bitmind/FaceForensicsC23`，17.9 GB）。
-包含 1,000 Real + 6,000 Fake，6 种伪造方法：
-DeepFakeDetection / Deepfakes / FaceShifter / FaceSwap / Face2Face / NeuralTextures。
+基于空域特征的深度伪造图像检测 + 可解释分析系统。
+主模型是 ResNet18（ImageNet 预训练）的 RGB 基线；频域双流与质量门控作为完整消融与负结果记录。
 
 ## 目录
 
 ```
 data/
-  raw/ffpp/          原始视频（按方法分目录）
-  frames/            裁好的人脸帧
-  manifest.csv       全量帧清单
-  splits/            train.csv / val.csv / test.csv
+  raw/ffpp/          FF++ C23 子集：400 身份 × 3 视频 = 1,200 条
+  raw/celebdf/       Celeb-DF Test 图片 10,103 张（跨库评测）
+  frames/            裁好的人脸帧（约 2.4 万张，256×256）
+  manifest.csv       帧清单
+  splits/            train / val / test（按身份划分）
+  celebdf_test_2k.csv  跨库平衡采样（1,000 真 + 1,000 假）
 configs/base.yaml
 scripts/
-  00_download.sh         下载 zip
-  01_extract_subset.py   从 zip 抽视频子集（可删 zip）
-  02_extract_faces.py    抽帧 + YuNet 人脸裁剪
-  03_make_splits.py      按身份划分 train/val/test
+  00_download.py/.sh     下载 FF++（hf-mirror，多线程断点续传）
+  01_extract_subset.py   按身份抽视频子集
+  02_extract_faces.py    抽帧 + YuNet 裁脸
+  03_make_splits.py      按身份划分（支持留出一种伪造方法）
+  04_make_celeb_manifest.py  Celeb-DF 清单（标签翻转）
+  05_collect_results.py  汇总 runs/ 下的评测 json → reports/results.md
+  06_robustness_matrix.py  8 种退化一次性评测
+  07_batch_detect.py     批量目录检测
+  08_faithfulness.py     Grad-CAM 的 deletion/insertion 验证
 src/
-  dataset.py  degradations.py  model.py  metrics.py  train.py  eval.py
-runs/                训练输出（权重、日志）
+  dataset.py  degradations.py  model.py  metrics.py  engine.py  train.py  eval.py
+app/
+  detector.py  main.py  report.py  audit.py  templates/  static/
+reports/
+  experiment_log.md   实验日志（动机→改动→结果→分析）
+  results.md          自动汇总表
+  robustness_*.md     鲁棒性矩阵
+  figs/               频谱、热图等图
+runs/                 训练输出（权重、history.csv、评测 json）
 ```
 
-## 0. 环境
+## 环境
 
-当前系统 Python 是 3.14，PyTorch 轮子不一定齐，建议用 3.12：
+Python 3.14 + PyTorch 2.15（cu134），见 `.venv`。
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
-uv python install 3.12
-uv venv --python 3.12 .venv
 source .venv/bin/activate
-# 4060 laptop：cu124 轮子
-uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-uv pip install -r requirements.txt
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
-如果 `torch.cuda.is_available()` 是 False，先修驱动，别急着训练。
-
-## 1. 下载数据（17.9 GB，支持断点续传）
+## 训练与评测
 
 ```bash
-bash scripts/00_download.sh data/raw
-```
+# 主模型：RGB 基线
+python -m src.train --config configs/base.yaml --name baseline_rgb_v2 --rgb-only --epochs 15
 
-## 2. 抽子集
-
-默认抽 1,200 条视频：Real 600 + 6 种伪造各 100，真假基本平衡。
-抽完直接删 zip（磁盘省 17.9 GB）。
-
-```bash
-python scripts/01_extract_subset.py \
-  --zip data/raw/FaceForensics++_C23.zip \
-  --out data/raw/ffpp \
-  --delete-zip
-```
-
-只看 zip 里有什么、不落盘：
-
-```bash
-python scripts/01_extract_subset.py --zip data/raw/FaceForensics++_C23.zip --list-only
-```
-
-## 3. 抽帧 + 人脸裁剪
-
-```bash
-python scripts/02_extract_faces.py \
-  --src data/raw/ffpp \
-  --out data/frames \
-  --manifest data/manifest.csv \
-  --fps 1 --max-frames 20
-```
-
-产物：`data/frames/<方法>/<视频名>/00030.jpg`，256×256 人脸。
-
-## 4. 划分
-
-按源视频 id 分组，保证同一身份的真/假视频落在同一个 split（FF++ 标准做法）。
-
-```bash
-python scripts/03_make_splits.py --manifest data/manifest.csv
-# 跨方法实验（留出一种伪造方法做 test）：
-python scripts/03_make_splits.py --manifest data/manifest.csv \
-  --leave-out-method FaceShifter --suffix _unseen_faceshifter
-```
-
-## 5. 训练
-
-```bash
-# RGB 基线
-python -m src.train --config configs/base.yaml --name baseline_rgb --rgb-only --epochs 8
-
-# 双流 + 门控（主模型）
+# 双流 / 无门控消融
 python -m src.train --config configs/base.yaml --name dualstream --epochs 15
-
-# 双流不加门控（消融）
 python -m src.train --config configs/base.yaml --name dualstream_nogate --no-gate --epochs 15
+
+# 同库评测
+python -m src.eval --ckpt runs/baseline_rgb_v2/best.pt \
+    --manifest data/splits/test.csv --by-method
+# 视频级聚合
+python -m src.eval --ckpt runs/baseline_rgb_v2/best.pt \
+    --manifest data/splits/test.csv --video-level
+# 跨库
+python -m src.eval --ckpt runs/baseline_rgb_v2/best.pt \
+    --manifest data/celebdf_test_2k.csv
+# 鲁棒性
+python scripts/06_robustness_matrix.py --ckpt runs/baseline_rgb_v2/best.pt
+# 汇总
+python scripts/05_collect_results.py
 ```
 
-4060 8G 建议 `batch_size=32`，OOM 就降到 16。
+**口径约定**：阈值只在验证集上选、在测试集冻结。
+每个结果同时报“部署口径”（冻结阈值下的 F1/召回/FPR）与“排序口径”（TPR@FPR=1%）。
 
-## 6. 评测
+## 演示系统
 
 ```bash
-python -m src.eval --ckpt runs/dualstream/best.pt --manifest data/splits/test.csv
-python -m src.eval --ckpt runs/dualstream/best.pt --manifest data/splits/test.csv --degrade jpeg:30
-python -m src.eval --ckpt runs/dualstream/best.pt --manifest data/splits/test.csv --by-method
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+# 打开 http://127.0.0.1:8000 ，拖入图片
 ```
 
-阈值在训练时按验证集 `FPR=1%` 选好并写进 checkpoint，跨库评测不要重调。
+- `POST /v1/detect/image`：分数、判定、热图、频谱、审计哈希
+- `GET /v1/report/{id}.pdf`：单页 PDF 报告
+- `GET /v1/audit/verify`：审计日志哈希链校验
+- `GET /healthz`
 
-## 备注 / 坑
+批量检测：
 
-- 这个 HF 仓库是第三方镜像，不是官方分发；FF++ 原协议仅限学术使用，报告里引用原论文，别再分发数据。
-- 镜像只有 C23，没有 raw/c40。压缩鲁棒性测试由我们自己重编码生成，反而更可控。
-- 磁盘：17.9 GB zip + 子集约 3 GB + 帧约 1–2 GB。30 GB 空闲够用，但必须先删 zip。
+```bash
+python scripts/07_batch_detect.py --input data/frames/Real --limit 50
+```
+
+## 结果与日志
+
+- 实验过程、分析、负结果：[reports/experiment_log.md](reports/experiment_log.md)
+- 自动汇总表：`python scripts/05_collect_results.py` → [reports/results.md](reports/results.md)
+
+## 备注
+
+- FF++ 为第三方镜像，仅学术使用，不再分发。
+- `DeepFakeDetection` 的视频 id 与真人视频对不上，未纳入子集，因此是 5 种伪造方法。
+- 跨库阈值不重调；跨库 F1 低主要来自分数分布偏移，报告里单独分析。

@@ -19,11 +19,20 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-MANIFEST_LABEL = {
-    "test": "FF++ 同库",
-    "celebdf_test_2k": "Celeb-DF 跨库",
-    "celebdf_test_full": "Celeb-DF 全量",
-}
+# 顺序很重要：先匹配更具体的关键词
+MANIFEST_LABEL = [
+    ("celebdf_test_2k", "Celeb-DF 跨库"),
+    ("celebdf_test_full", "Celeb-DF 全量"),
+    ("test_unseen_faceshifter", "FF++ 留出 FaceShifter"),
+    ("test", "FF++ 同库"),
+]
+
+
+def manifest_label(stem: str) -> str:
+    for key, label in MANIFEST_LABEL:
+        if key in stem:
+            return label
+    return "?"
 
 
 def load(path: Path):
@@ -97,11 +106,7 @@ def main():
             for d in ("jpeg", "noise", "blur", "downscale", "crop"):
                 if d in f.stem:
                     degrade = d
-            manifest = "?"
-            for key, label in MANIFEST_LABEL.items():
-                if key in f.stem:
-                    manifest = label
-                    break
+            manifest = manifest_label(f.stem)
             m = norm(raw).get("fpr1")
             lines.append(
                 f"| {run.name} | {manifest} | {degrade} | {level} | {fmt(m, 'threshold')} | "
@@ -122,11 +127,7 @@ def main():
             if not raw:
                 continue
             d = norm(raw)
-            manifest = "?"
-            for key, label in MANIFEST_LABEL.items():
-                if key in f.stem:
-                    manifest = label
-                    break
+            manifest = manifest_label(f.stem)
             for tag, m in (("FPR1%", d.get("fpr1")), ("0.5", d.get("half")), ("F1最优", d.get("best_f1"))):
                 if not m:
                     continue
