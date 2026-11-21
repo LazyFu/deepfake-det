@@ -110,7 +110,7 @@ def main():
         rng.shuffle(real_ids)
         chosen = sorted(real_ids[: min(args.ids, len(real_ids))])
 
-        # 按方法轮转，保证 6 种方法数量尽量均衡
+        # 按方法轮转，保证各方法数量尽量均衡
         usage = Counter()
         picks = []  # (cls, rel, info, vid)
         for vid in chosen:

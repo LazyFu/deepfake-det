@@ -53,9 +53,7 @@ def main():
 
     groups = defaultdict(list)
     for r in rows:
-        # 注意：path 的文件名是帧号（00030.jpg），必须用 video 列（如 000_003.mp4）
-        # 取 "_" 前的源视频 id（000），保证真人视频和它的伪造视频落在同一个 split，
-        # 否则同一个人会同时出现在训练和测试里，指标虚高（身份泄漏）。
+        # 用 video 列（如 000_003.mp4）取源视频 id，保证同一身份不跨 split
         vid = Path(r["video"]).stem.split("_")[0]
         groups[vid].append(r)
 
