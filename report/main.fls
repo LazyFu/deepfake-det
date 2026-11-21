@@ -416,6 +416,7 @@ INPUT ./images/fig_ui.png
 INPUT ./images/fig_pdf.png
 INPUT ./images/fig_pdf.png
 INPUT ./chapters/ch7.tex
+INPUT ./chapters/ack.tex
 INPUT ./refs.tex
 INPUT ./main.aux
 INPUT ./main.out
