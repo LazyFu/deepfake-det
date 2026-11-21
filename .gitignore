@@ -25,3 +25,12 @@ reports/batch.csv
 .tools/
 .venv-data/
 *.log
+
+# LaTeX 中间文件
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.lof
+report/*.lot
+report/*.synctex.gz
