@@ -79,4 +79,4 @@ PDF 生成 & 单页约 517 KB \\
 
 \subsection{演示流程}
 
-上传图片 $\rightarrow$ 显示伪造概率、热图、频谱 $\rightarrow$ 下载 PDF。系统默认使用主模型 \texttt{runs/rgb\_700}，阈值取验证集 F1 最优值（演示模式）或 FPR$\le$1\% 的严格值（严格模式）。
+上传图片 $\rightarrow$ 显示伪造概率、热图、频谱 $\rightarrow$ 下载 PDF。系统默认使用主模型 \texttt{runs/rgb\_700}，阈值固定为验证集 F1 最优值；FPR$\le$1\% 的严格阈值仅用于结果对照，不在界面暴露。

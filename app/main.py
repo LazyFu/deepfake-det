@@ -62,7 +62,7 @@ def healthz():
 
 
 @app.post("/v1/detect/image")
-async def detect_image(file: UploadFile = File(...), mode: str = "f1"):
+async def detect_image(file: UploadFile = File(...)):
     raw = await file.read()
     if not raw:
         raise HTTPException(400, "空文件")
@@ -87,7 +87,7 @@ async def detect_image(file: UploadFile = File(...), mode: str = "f1"):
     spec_path = rdir / "spectrum.png"
     _save_png(spec_path, out["spectrum"])
 
-    thr = detector.threshold if mode == "strict" else detector.threshold_f1
+    thr = detector.threshold_f1
     verdict = "fake" if out["score"] >= thr else "real"
     label = 1 if verdict == "fake" else 0
 
@@ -97,7 +97,6 @@ async def detect_image(file: UploadFile = File(...), mode: str = "f1"):
         "filename": file.filename or "upload.jpg",
         "sha256": sha,
         "score": round(out["score"], 6),
-        "mode": mode,
         "threshold": thr,
         "threshold_strict": detector.threshold,
         "threshold_f1": detector.threshold_f1,
@@ -114,10 +113,11 @@ async def detect_image(file: UploadFile = File(...), mode: str = "f1"):
             "pdf": f"/v1/report/{rid}.pdf",
         },
     }
-    (RESULTS / f"{rid}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
     rec = audit.append({"id": rid, "ts": ts, "sha256": sha, "filename": result["filename"],
                         "score": result["score"], "verdict": verdict, "ckpt": CKPT})
     result["audit_hash"] = rec["hash"]
+    # 审计哈希要先写进 result 再落盘，否则 PDF 报告里这一栏是空的
+    (RESULTS / f"{rid}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
     return JSONResponse(result)
 
 

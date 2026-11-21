@@ -31,7 +31,7 @@
   <table>
     <tr><th>原始文件</th><td>{{ filename }}</td></tr>
     <tr><th>文件 SHA-256</th><td class="mono">{{ sha256 }}</td></tr>
-    <tr><th>判定阈值</th><td>{{ '%.4f'|format(threshold) }}（{{ mode }} 模式）</td></tr>
+    <tr><th>判定阈值</th><td>{{ '%.4f'|format(threshold) }}（验证集 F1 最优）</td></tr>
     <tr><th>严格阈值（FPR≤1%）</th><td>{{ '%.4f'|format(threshold_strict) }}</td></tr>
     <tr><th>人脸框</th><td>{{ face_box if face_box else '未检测到人脸，使用整图' }}</td></tr>
     <tr><th>输入尺寸</th><td>{{ input_size[1] }} × {{ input_size[0] }}</td></tr>

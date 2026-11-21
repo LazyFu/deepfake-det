@@ -50,8 +50,8 @@
 
 \begin{abstract}
 \noindent
-本手册面向系统的部署者与使用者，介绍深度伪造检测系统的安装、启动、Web 与 API 使用、
-批量检测、部署方案、配置项与常见问题。系统输入一张人脸图片，输出伪造概率、Grad-CAM 热图、
+本手册面向系统的使用者，介绍深度伪造检测系统的安装、启动、Web 与 API 使用、
+批量检测、配置项与常见问题。系统输入一张人脸图片，输出伪造概率、Grad-CAM 热图、
 频谱图，并可生成带哈希链审计的 PDF 报告。
 \end{abstract}
 
@@ -105,7 +105,7 @@ API & REST 接口，支持脚本调用 \\
 \subsection{硬件}
 
 \begin{itemize}
-  \item CPU：4 核以上；
+  \item CPU：4 核以上；本机实测 \textbf{AMD Ryzen 9 7945HX with Radeon Graphics}（16 核 32 线程）；
   \item 内存：8 GB 以上；
   \item 磁盘：5 GB 以上（含模型权重与依赖）；
   \item GPU：可选。NVIDIA 显卡 + CUDA 驱动可显著加速（本机实测 RTX 4060 Laptop）。
@@ -132,13 +132,6 @@ PDF & WeasyPrint（依赖 pango/cairo）\\
 \end{table}
 
 \section{安装}
-
-\subsection{获取代码}
-
-\begin{lstlisting}
-git clone <仓库地址> deepfake-det
-cd deepfake-det
-\end{lstlisting}
 
 \subsection{创建虚拟环境}
 
@@ -211,7 +204,7 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 
 \subsection{后台常驻}
 
-开发调试可直接前台运行；长期运行建议用 systemd（见第 8 节）或：
+开发调试可直接前台运行；长期运行建议用 systemd（见 \texttt{deploy/README.md}）或：
 
 \begin{lstlisting}
 nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 \
@@ -271,8 +264,8 @@ sudo systemctl stop deepfake
 \midrule
 伪造概率 & 模型输出的 $p(\text{fake})$，0--1 \\
 判定 & 概率高于当前阈值判“伪造”，否则“真实” \\
-演示阈值 & 验证集 F1 最优的阈值，召回高、误报也高 \\
-严格阈值 & 验证集 FPR$\le$1\% 的阈值，误报低、召回低 \\
+使用阈值 & 验证集 F1 最优的固定阈值（约 0.0962） \\
+严格阈值 & FPR$\le$1\% 的阈值（约 0.9974），仅用于对照 \\
 Grad-CAM & 模型关注区域，越红表示贡献越大 \\
 频谱图 & log$|$FFT$|$，伪彩色；亮点表示该频率成分强 \\
 审计哈希 & 本条记录在哈希链中的 SHA-256 \\
@@ -280,10 +273,11 @@ Grad-CAM & 模型关注区域，越红表示贡献越大 \\
 \end{tabular}
 \end{table}
 
-\subsection{阈值选择}
+\subsection{阈值说明}
 
-演示模式适合“尽量不漏”；严格模式适合“尽量不冤枉”。两者没有绝对优劣，报告里应写清楚用的是哪一个。
-阈值由验证集决定，跨数据集使用存在分布偏移风险。
+系统使用模型权重中固定保存的阈值（验证集 F1 最优，约 0.0962），Web 界面不提供阈值调节。
+模型权重中还保存了满足 FPR$\le$1\% 的严格阈值（约 0.9974），仅用于结果对照。
+两个阈值均由验证集确定；跨数据集时分数分布可能偏移，阈值的适用性会下降。
 
 \subsection{PDF 报告}
 
@@ -323,7 +317,7 @@ GET & \texttt{/healthz} & 健康检查 \\
 检测一张图片：
 
 \begin{lstlisting}
-curl -X POST "http://127.0.0.1:8000/v1/detect/image?mode=f1" \
+curl -X POST "http://127.0.0.1:8000/v1/detect/image" \
      -F "file=@test.jpg"
 \end{lstlisting}
 
@@ -365,7 +359,6 @@ curl http://127.0.0.1:8000/v1/audit/verify
 参数 & 位置 & 说明 \\
 \midrule
 \texttt{file} & form-data & 图片文件，必填 \\
-\texttt{mode} & query & \texttt{f1}（默认，演示）或 \texttt{strict}（严格） \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -430,47 +423,6 @@ data/frames/Real/00015.jpg,0.000019,real,36.8
 参数：\texttt{--input} 目录，\texttt{--limit} 限制数量，\texttt{--ckpt} 指定权重，
 \texttt{--mode f1|strict} 选择阈值。
 
-\section{部署方案}
-
-\subsection{单机部署}
-
-适用于课程演示、内网试用。按第 4 节启动即可，数据和日志都在本机。
-
-\subsection{systemd 常驻}
-
-\begin{lstlisting}
-sudo cp deploy/deepfake.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now deepfake
-systemctl status deepfake
-\end{lstlisting}
-
-服务文件中的 \texttt{User}、\texttt{WorkingDirectory}、\texttt{ExecStart} 需按实际路径修改。
-
-\subsection{Docker}
-
-在仓库根目录构建并运行：
-
-\begin{lstlisting}
-docker build -f deploy/Dockerfile -t deepfake-det:1.0 .
-docker run --rm -p 8000:8000 --name deepfake deepfake-det:1.0
-\end{lstlisting}
-
-镜像基于 \texttt{python:3.12-slim}，CPU 推理；GPU 部署需 NVIDIA Container Toolkit
-并替换为 CUDA 基础镜像。
-
-\subsection{Nginx 反向代理}
-
-\begin{lstlisting}
-sudo cp deploy/nginx.conf.example /etc/nginx/conf.d/deepfake.conf
-sudo nginx -t && sudo systemctl reload nginx
-\end{lstlisting}
-
-\subsection{并发注意事项}
-
-模型常驻显存，\texttt{--workers} 必须为 1；需要更高吞吐时，用请求队列/批处理，
-或多卡多实例。单卡 8 GB 不建议并发数超过 2。
-
 \section{数据与配置}
 
 \subsection{目录结构}
@@ -528,7 +480,7 @@ data/app/
 设备 & 中位数 & p95 \\
 \midrule
 RTX 4060 Laptop & 10.9 ms & -- \\
-CPU（本机） & 36.8 ms & 42.0 ms \\
+CPU（Ryzen 9 7945HX） & 36.8 ms & 42.0 ms \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -561,7 +513,6 @@ deepfake-det/
   "filename": "00015.jpg",
   "sha256": "c02a7ec3...",
   "score": 0.999999,
-  "mode": "f1",
   "threshold": 0.0913,
   "threshold_strict": 0.9996,
   "verdict": "fake",
