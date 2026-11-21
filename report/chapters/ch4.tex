@@ -24,10 +24,10 @@
 \node[box, right=of fc] (out) {softmax\\$p(\text{fake})$};
 \draw[arr] (in) -- (rgb);
 \draw[arr] (rgb) -- (f512);
-\draw[arr] (in) |- (fft);
+\draw[arr] (in.south) -- (fft.north);
 \draw[arr] (fft) -- (cnn);
 \draw[arr] (cnn) -- (f256);
-\draw[arr] (gate) -- node[right,font=\scriptsize]{$\times$} (f256);
+\draw[arr, dashed] (gate.north) -- node[right,font=\scriptsize]{$\times$} (f256.south);
 \draw[arr] (f512) -- (cat);
 \draw[arr] (f256) -- (cat);
 \draw[arr] (cat) -- (fc);
