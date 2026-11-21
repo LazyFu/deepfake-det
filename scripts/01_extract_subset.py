@@ -18,6 +18,7 @@ zip 结构（bitmind 镜像）：
         --out data/raw/ffpp --ids 400 --fakes-per-id 2
 """
 import argparse
+import csv
 import random
 import shutil
 import sys
@@ -79,6 +80,8 @@ def main():
     ap.add_argument("--ids", type=int, default=400, help="抽多少个身份")
     ap.add_argument("--fakes-per-id", type=int, default=2, help="每个身份取几条假视频")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--exclude-csv", default="",
+                    help="逗号分隔的 split csv；这些文件里出现过的身份会被排除，用于扩数据")
     ap.add_argument("--list-only", action="store_true")
     ap.add_argument("--delete-zip", action="store_true")
     args = ap.parse_args()
@@ -103,7 +106,16 @@ def main():
 
         # 只保留“有真视频”的身份，保证每个身份真假配对
         real_ids = [vid for vid in by_id if "Real" in by_id[vid]]
-        print(f"\n有真视频的身份: {len(real_ids)}")
+        excluded = set()
+        for path in [p for p in args.exclude_csv.split(",") if p.strip()]:
+            for row in csv.DictReader(open(path)):
+                excluded.add(Path(row["video"]).stem.split("_")[0])
+        if excluded:
+            before = len(real_ids)
+            real_ids = [vid for vid in real_ids if vid not in excluded]
+            print(f"\n有真视频的身份: {before}，排除已用 {len(excluded)} 个后剩 {len(real_ids)}")
+        else:
+            print(f"\n有真视频的身份: {len(real_ids)}")
         rng = random.Random(args.seed)
         rng.shuffle(real_ids)
         chosen = sorted(real_ids[: min(args.ids, len(real_ids))])

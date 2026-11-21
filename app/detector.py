@@ -24,7 +24,7 @@ IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 class Detector:
-    def __init__(self, ckpt_path: str = "runs/baseline_rgb_v2/best.pt",
+    def __init__(self, ckpt_path: str = "runs/rgb_700/best.pt",
                  device: str | None = None,
                  yunet_path: str = "models/face_detection_yunet_2023mar.onnx"):
         self.device = torch.device(

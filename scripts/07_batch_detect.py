@@ -24,7 +24,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True)
     ap.add_argument("--out", default="reports/batch.csv")
-    ap.add_argument("--ckpt", default="runs/baseline_rgb_v2/best.pt")
+    ap.add_argument("--ckpt", default="runs/rgb_700/best.pt")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--mode", default="f1", choices=["f1", "strict"])
     args = ap.parse_args()

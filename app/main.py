@@ -21,7 +21,7 @@ from app.audit import AuditLog
 from app.detector import Detector
 from app.report import render_report
 
-CKPT = os.getenv("APP_CKPT", "runs/baseline_rgb_v2/best.pt")
+CKPT = os.getenv("APP_CKPT", "runs/rgb_700/best.pt")
 ROOT = Path("data/app")
 UPLOADS = ROOT / "uploads"
 REPORTS = ROOT / "reports"

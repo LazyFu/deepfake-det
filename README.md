@@ -1,7 +1,19 @@
 # 深度伪造检测课程设计
 
 基于空域特征的深度伪造图像检测 + 可解释分析系统。
-主模型是 ResNet18（ImageNet 预训练）的 RGB 基线；频域双流与质量门控作为完整消融与负结果记录。
+主模型是 ResNet18（ImageNet 预训练）的 RGB 基线，训练身份 580 个（`runs/rgb_700`）；
+频域双流与质量门控作为完整消融与负结果记录。
+
+主结果（同一测试集，3,600 帧 / 180 条视频）：
+
+| 指标 | 数值 |
+|---|---|
+| 帧级 AUC | 0.9328 |
+| 帧级 TPR@FPR=1% | 0.596 |
+| 视频级 AUC | 0.9499 |
+| 视频级 TPR@FPR=1% | 0.700 |
+| 跨库 Celeb-DF AUC | 0.7163 |
+| 未见方法 FaceShifter AUC | 见实验日志 E6/E10 |
 
 ## 目录
 
@@ -48,24 +60,25 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ## 训练与评测
 
 ```bash
-# 主模型：RGB 基线
-python -m src.train --config configs/base.yaml --name baseline_rgb_v2 --rgb-only --epochs 15
+# 主模型：RGB 基线（580 训练身份）
+python -m src.train --config configs/base.yaml --name rgb_700 --rgb-only --epochs 15 \
+    --train-csv data/splits/train_700.csv --val-csv data/splits/val_700.csv
 
 # 双流 / 无门控消融
 python -m src.train --config configs/base.yaml --name dualstream --epochs 15
 python -m src.train --config configs/base.yaml --name dualstream_nogate --no-gate --epochs 15
 
 # 同库评测
-python -m src.eval --ckpt runs/baseline_rgb_v2/best.pt \
+python -m src.eval --ckpt runs/rgb_700/best.pt \
     --manifest data/splits/test.csv --by-method
 # 视频级聚合
-python -m src.eval --ckpt runs/baseline_rgb_v2/best.pt \
+python -m src.eval --ckpt runs/rgb_700/best.pt \
     --manifest data/splits/test.csv --video-level
 # 跨库
-python -m src.eval --ckpt runs/baseline_rgb_v2/best.pt \
+python -m src.eval --ckpt runs/rgb_700/best.pt \
     --manifest data/celebdf_test_2k.csv
 # 鲁棒性
-python scripts/06_robustness_matrix.py --ckpt runs/baseline_rgb_v2/best.pt
+python scripts/06_robustness_matrix.py --ckpt runs/rgb_700/best.pt
 # 汇总
 python scripts/05_collect_results.py
 ```
