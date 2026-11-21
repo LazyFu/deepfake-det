@@ -1,18 +1,8 @@
 #!/usr/bin/env python3
 """扫描 runs/ 下的评测结果，生成 Markdown 汇总表。
 
-只依赖标准库，不需要 torch。
-
 用法：
     python3 scripts/05_collect_results.py
-    python3 scripts/05_collect_results.py --out reports/results.md
-
-读取：
-    runs/<实验名>/val_metrics.json
-    runs/<实验名>/eval_<manifest>_<tag>.json
-兼容：
-    旧版 eval json（顶层直接是 n/f1/auc/...）
-    新版 eval json（{"fpr1": {...}, "half": {...}, "best_f1": {...}}）
 """
 import argparse
 import json
@@ -62,7 +52,7 @@ def fmt(m, key, nd=4):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default="runs")
-    ap.add_argument("--out", default="reports/results.md")
+    ap.add_argument("--out", default="docs/experiments/results.md")
     args = ap.parse_args()
 
     runs = sorted(p for p in Path(args.runs).glob("*") if p.is_dir())

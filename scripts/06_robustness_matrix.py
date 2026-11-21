@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
 """在一个 checkpoint 上跑完整的退化矩阵，输出 Markdown 表和 json。
 
-用法：
-    python scripts/06_robustness_matrix.py --ckpt runs/dualstream_nogate/best.pt
-    python scripts/06_robustness_matrix.py --ckpt runs/dualstream_nogate/best.pt \
-        --manifest data/splits/test.csv --out reports/robustness.md
-
-指标口径：
-    F1 / 召回 / FPR  —— 用 checkpoint 里冻结的阈值（部署口径）
-    TPR@1% / @10%    —— 在该退化数据自己的 ROC 上取（排序口径）
+F1/召回/FPR 使用冻结阈值；TPR@1%/@10% 由该退化数据自身的 ROC 计算。
 """
 import argparse
 import json

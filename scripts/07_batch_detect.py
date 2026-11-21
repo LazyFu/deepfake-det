@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""批量检测一个目录下的图片，输出 CSV 汇总（不启动服务）。
-
-用法：
-    python scripts/07_batch_detect.py --input data/frames/Real --out reports/batch_real.csv
-    python scripts/07_batch_detect.py --input some_dir --limit 100
-"""
+"""批量检测目录下的图片，输出 CSV。"""
 import argparse
 import csv
 import sys
@@ -23,7 +18,7 @@ EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True)
-    ap.add_argument("--out", default="reports/batch.csv")
+    ap.add_argument("--out", default="docs/experiments/batch.csv")
     ap.add_argument("--ckpt", default="runs/rgb_700/best.pt")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--mode", default="f1", choices=["f1", "strict"])

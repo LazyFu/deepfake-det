@@ -126,7 +126,7 @@ def main():
     use_cw = bool(cfg["train"].get("class_weight", False)) or args.class_weight
     cls_w = class_weights_from_csv(args.train_csv).to(device) if use_cw else None
 
-    # 用 AUC 选模型：AUC 衡量排序能力，不依赖阈值；用 F1@FPR1% 选会把模型带偏。
+    # 按 AUC 选模型，避免阈值依赖
     best_score, best_epoch, bad = -1.0, -1, 0
     history = []
 

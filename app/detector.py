@@ -1,7 +1,4 @@
-"""推理核心：人脸裁剪、伪造打分、Grad-CAM 热图、频谱图。
-
-对外只暴露 Detector 类，FastAPI 和批量脚本共用。
-"""
+"""人脸裁剪、伪造打分、Grad-CAM 与频谱图。"""
 from __future__ import annotations
 
 import time
@@ -52,7 +49,6 @@ class Detector:
         self._register_hooks()
         self.face_det = self._build_face_detector(Path(yunet_path))
 
-    # ---------- 初始化辅助 ----------
     def _register_hooks(self):
         layer = self.model.rgb.layer4[-1].conv2
 
@@ -74,7 +70,6 @@ class Detector:
                 return None
         return cv2.FaceDetectorYN.create(str(path), "", (320, 320), 0.6, 0.3, 5000)
 
-    # ---------- 预处理 ----------
     def _crop_face(self, img: np.ndarray, margin: float = 1.4):
         if self.face_det is None:
             return img, None
@@ -100,7 +95,6 @@ class Detector:
         x = torch.from_numpy(img.transpose(2, 0, 1)).float().unsqueeze(0)
         return x.to(self.device)
 
-    # ---------- 可视化 ----------
     def _gradcam(self, x) -> np.ndarray:
         self.model.zero_grad(set_to_none=True)
         x = x.clone().requires_grad_(True)
@@ -129,7 +123,6 @@ class Detector:
         heat = cv2.applyColorMap((heat * 255).astype(np.uint8), cv2.COLORMAP_JET)
         return cv2.addWeighted(img, 0.55, heat, 0.45, 0)
 
-    # ---------- 对外接口 ----------
     def predict(self, img_bgr: np.ndarray, want_cam: bool = True) -> dict:
         t0 = time.time()
         crop, box = self._crop_face(img_bgr)

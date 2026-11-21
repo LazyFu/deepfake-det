@@ -346,7 +346,7 @@ python -m src.train --config configs/base.yaml --name dualstream_nogate --no-gat
 
 ![真假平均频谱差异](figs/spectrum_diff.png)
 
-（图见 `reports/figs/spectrum_{real,fake,diff}.png`）
+（图见 `docs/experiments/figs/spectrum_{real,fake,diff}.png`）
 
 差异集中在**水平和垂直两条轴**上，呈明显的十字形，其余区域接近噪声。
 轴对齐的强差异更可能来自 **JPEG 8×8 块效应 / 重采样**，而不是生成器的频域指纹。
@@ -378,10 +378,10 @@ python -m src.train --config configs/base.yaml --name dualstream_nogate --no-gat
 **动机**：真实场景的图几乎都被压缩、加噪、裁剪过。测“退化后还能不能判对”，比干净集数字更有意义。
 
 **方法**：固定 checkpoint 和验证集阈值，对测试集施加 8 种条件（干净、JPEG 70/50/30、噪声 σ=5、模糊 5×5、下采样 0.5、裁剪 10%），
-一次性跑完并输出 `reports/robustness_<实验名>.md`。
+一次性跑完并输出 `docs/experiments/robustness_<实验名>.md`。
 
 ```bash
-python scripts/06_robustness_matrix.py --ckpt runs/baseline_rgb_v2/best.pt --out reports/robustness_baseline_rgb_v2.md
+python scripts/06_robustness_matrix.py --ckpt runs/baseline_rgb_v2/best.pt --out docs/experiments/robustness_baseline_rgb_v2.md
 ```
 
 **结果（RGB 主模型）**

@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Grad-CAM 的定量 faithfulness 验证：deletion / insertion AUC。
-
-思路：
-  deletion  —— 按热图从高到低遮住像素，越忠实的解释，伪造分数掉得越快（AUC 越低）；
-  insertion —— 从全灰图开始，按热图从高到低只露出像素，分数升得越快（AUC 越高）；
-  random    —— 同样的遮挡比例，但像素顺序随机，作为基线。
-
-用法：
-    python scripts/08_faithfulness.py --ckpt runs/baseline_rgb_v2/best.pt --n 100
-"""
+"""Grad-CAM 的 deletion/insertion 定量验证，与随机遮挡对比。"""
 import argparse
 import csv
 import json
@@ -109,7 +100,7 @@ def main():
     ap.add_argument("--ckpt", default="runs/baseline_rgb_v2/best.pt")
     ap.add_argument("--manifest", default="data/splits/test.csv")
     ap.add_argument("--n", type=int, default=100)
-    ap.add_argument("--out", default="reports/faithfulness.json")
+    ap.add_argument("--out", default="docs/experiments/faithfulness.json")
     args = ap.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

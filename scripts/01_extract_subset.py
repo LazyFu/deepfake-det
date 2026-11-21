@@ -1,21 +1,11 @@
 #!/usr/bin/env python3
-"""从 FF++ C23 zip 中按“身份”抽取视频子集，抽完可删除 zip。
+"""从 FF++ C23 zip 按身份抽取视频子集。
 
-zip 结构（bitmind 镜像）：
-    FaceForensics++_C23/real/000.mp4
-    FaceForensics++_C23/fake/Deepfakes/000_003.mp4
-    FaceForensics++_C23/fake/Face2Face/000_003.mp4
-    ...
-
-采样策略：先抽 N 个身份（源视频 id，如 000），
-每个身份取 1 条真视频 + K 条不同方法的假视频。
-这样同一个人的真假视频都在子集里，按身份划分 train/test 才成立，
-也避免“模型记住某张脸=假”的捷径。
+zip 结构：FaceForensics++_C23/{real,fake/<method>}/*.mp4。
+每个身份取 1 条真视频 + K 条不同方法的假视频，避免身份泄漏。
 
 用法：
-    python scripts/01_extract_subset.py --zip ~/Downloads/FaceForensics++_C23.zip --list-only
-    python scripts/01_extract_subset.py --zip ~/Downloads/FaceForensics++_C23.zip \
-        --out data/raw/ffpp --ids 400 --fakes-per-id 2
+    python scripts/01_extract_subset.py --zip <zip> --out data/raw/ffpp --ids 400
 """
 import argparse
 import csv

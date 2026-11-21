@@ -101,8 +101,7 @@ class DualStream(nn.Module):
             hf = (gray - F.avg_pool2d(gray, 3, 1, 1)).abs().mean(
                 dim=(1, 2, 3), keepdim=True
             )
-            # 注意：hf 是 (B,1,1,1)，直接喂 Linear 会得到 (B,1,1,1)，
-            # 再和 (B,256) 相乘会广播成 (B,1,B,256)。先压成 (B,1)。
+            # 压成 (B,1)，避免与 (B,256) 相乘时广播成 4 维
             q = torch.log1p(hf.flatten(1) * 10.0)
             g = torch.sigmoid(self.gate(q))
             f = f * g

@@ -116,7 +116,7 @@ async def detect_image(file: UploadFile = File(...)):
     rec = audit.append({"id": rid, "ts": ts, "sha256": sha, "filename": result["filename"],
                         "score": result["score"], "verdict": verdict, "ckpt": CKPT})
     result["audit_hash"] = rec["hash"]
-    # 审计哈希要先写进 result 再落盘，否则 PDF 报告里这一栏是空的
+    # 先写审计哈希再落盘，PDF 报告需要它
     (RESULTS / f"{rid}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
     return JSONResponse(result)
 
