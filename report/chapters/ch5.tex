@@ -204,3 +204,42 @@ insertion AUC（越高越好） & \textbf{1.324} & 1.254 & CAM 区域能更快�
 \end{enumerate}
 
 因此，同库 0.93 的 AUC 有相当一部分来自捷径；这也解释了为什么跨库、强压缩、未见方法三处同时失效。该结论与 DF40 的观察一致：在过时的 FF++ 上训练、只做闭集评测，会高估真实能力。
+
+\subsection{与现有工作的性能差距}
+
+本文主模型的实测指标与公开结果对比如表~\ref{tab:gap} 所示。
+
+\begin{table}[H]
+\centering
+\caption{与代表性工作的性能对比（FF++ c23 / Celeb-DF）}
+\label{tab:gap}
+\small
+\begin{tabular}{lccc}
+\toprule
+方法 & 训练规模 & FF++ c23 ACC & Celeb-DF AUC \\
+\midrule
+Xception\cite{rossler2019ffpp} & 全量 FF++ & 约 95.7\% & 约 0.65--0.70 \\
+F3-Net\cite{qian2020f3net} & 全量 FF++ & 约 97.5\% & 约 0.65--0.75 \\
+SPSL\cite{liu2021spsl} & 全量 FF++ & 约 99\% & 约 0.76 \\
+ICT\cite{dong2022ict} & 全量 FF++ & -- & 约 0.86 \\
+\midrule
+本文（RGB-580） & 580 身份 / 3.5 万帧 & 85.6\% & 0.716 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+需要强调，这张表只能看量级，不能逐项比较：公开方法通常使用 720 个以上身份、数十万到百万级训练帧、
+Xception/EfficientNet 级 backbone，并在视频级做评测；本文使用 580 个身份、约 3.5 万帧、ResNet18，
+测试集只有 60 个身份、3,600 帧，且训练与测试身份完全隔离，难度更高。
+
+差距的主要来源有四点：
+
+\begin{enumerate}
+  \item \textbf{数据规模}：本文训练帧数约为常用设置的十分之一到几十分之一；
+  \item \textbf{模型容量}：ResNet18 小于 Xception/EfficientNet，且未做视频时序建模；
+  \item \textbf{评测协议}：身份隔离 + 仅 60 个测试身份，比随机划分更难，尾部指标方差也更大；
+  \item \textbf{伪造类型}：测试包含 NeuralTextures、FaceShifter 等弱伪影方法，拉低整体指标。
+\end{enumerate}
+
+在阈值 0.5 时，本文 ACC 85.6\%、F1 0.886、FPR 10.5\%；若压到 FPR$\le$1\% 的严格阈值，
+ACC 降到 65.5\%、召回 48.4\%。这说明模型的主要短板在低误报区间，而不是整体排序能力。
