@@ -289,6 +289,10 @@ INPUT /home/lazyfu/.texlive/texmf-var/luatex-cache/generic/fonts/otl/timesbd.luc
 INPUT /home/lazyfu/.texlive/texmf-var/luatexja/extra_timesnewromanps-boldmt.luc
 INPUT /home/lazyfu/.texlive/texmf-var/luatex-cache/generic/fonts/otl/timesi.luc
 INPUT /home/lazyfu/.texlive/texmf-var/luatexja/extra_timesnewromanps-italicmt.luc
+INPUT /home/lazyfu/.texlive/texmf-var/luatex-cache/generic/fonts/otl/notosanscjk-regular-3.luc
+INPUT /home/lazyfu/.texlive/texmf-var/luatexja/extra_notosanscjksc-regular.luc
+INPUT /home/lazyfu/.texlive/texmf-var/luatex-cache/generic/fonts/otl/notosanscjk-bold-3.luc
+INPUT /home/lazyfu/.texlive/texmf-var/luatexja/extra_notosanscjksc-bold.luc
 INPUT /usr/share/texmf-dist/tex/luatex/luatexja/patches/lltjp-array.sty
 INPUT ./main.aux
 OUTPUT main.aux
@@ -329,7 +333,7 @@ INPUT /usr/share/texmf-dist/fonts/tfm/public/amsfonts/cmextra/cmbsy7.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmr12.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmr10.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmr7.tfm
-INPUT ./main.toc
+INPUT /var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmmi12.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmmi8.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmmi6.tfm
@@ -357,12 +361,8 @@ INPUT /usr/share/texmf-dist/fonts/tfm/public/amsfonts/cmextra/cmbsy6.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmr12.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmr8.tfm
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmr6.tfm
-INPUT /var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map
+INPUT ./main.toc
 OUTPUT main.toc
-INPUT ./main.lof
-OUTPUT main.lof
-INPUT ./main.lot
-OUTPUT main.lot
 INPUT ./chapters/ch1.tex
 INPUT ./chapters/ch2.tex
 INPUT /usr/share/texmf-dist/fonts/tfm/public/cm/cmmi10.tfm
