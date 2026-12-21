@@ -37,6 +37,28 @@ templates = Jinja2Templates(directory="app/templates")
 detector = Detector(CKPT)
 audit = AuditLog()
 
+MODEL_ROWS = [
+    {"name": "RGB-580（退化训练，当前）", "acc": "85.6%", "f1": "88.6%", "auc": "0.9328", "video": "89.4%", "cross": "0.7163"},
+    {"name": "RGB-580（clean 对照）", "acc": "92.3%", "f1": "94.2%", "auc": "0.9679", "video": "95.6%", "cross": "0.7444"},
+    {"name": "双流 + 门控", "acc": "83.9%", "f1": "87.5%", "auc": "0.9088", "video": "86.7%", "cross": "0.6666"},
+    {"name": "双流（无门控）", "acc": "83.0%", "f1": "86.6%", "auc": "0.9067", "video": "86.1%", "cross": "0.6823"},
+]
+
+FREQ_ROWS = [
+    {"method": "F3-Net", "freq": "DCT 频率分解", "fusion": "RGB 双流 + 频率注意", "gate": "无"},
+    {"method": "SPSL", "freq": "相位谱", "fusion": "空间-相位双流", "gate": "无"},
+    {"method": "SRM", "freq": "SRM 高频残差", "fusion": "与 RGB 特征拼接", "gate": "无"},
+    {"method": "本文", "freq": "FFT 幅度谱 + SRM 残差", "fusion": "同一 4 通道频域分支 + RGB", "gate": "高频能量标量门控（实验中退化）"},
+]
+
+REFERENCES = [
+    "FaceForensics++（ICCV 2019）：数据集与 C23 评测协议",
+    "Celeb-DF（CVPR 2020）：跨库测试集",
+    "F3-Net / SPSL / SRM（ECCV 2020 / CVPR 2021）：频域与噪声残差思路",
+    "Grad-CAM（ICCV 2017）：可解释热图",
+    "DF40（2024）/ DeepfakeBench（NeurIPS 2023）：评测与性能参照",
+]
+
 
 def _save_png(path: Path, img: np.ndarray) -> None:
     cv2.imwrite(str(path), img, [int(cv2.IMWRITE_PNG_COMPRESSION), 3])
@@ -50,7 +72,10 @@ def index(request: Request):
         "index.html",
         {"ckpt": CKPT,
          "threshold_strict": detector.threshold,
-         "threshold_f1": detector.threshold_f1},
+         "threshold_f1": detector.threshold_f1,
+         "model_rows": MODEL_ROWS,
+         "freq_rows": FREQ_ROWS,
+         "refs": REFERENCES},
     )
 
 
@@ -105,6 +130,7 @@ async def detect_image(file: UploadFile = File(...)):
         "face_box": out["face_box"],
         "latency_ms": out["latency_ms"],
         "input_size": out["image_size"],
+        "hf_energy": round(float(out.get("hf_energy", 0.0)), 6),
         "ckpt": CKPT,
         "artifacts": {
             "input": f"/artifacts/{rid}/input.jpg",

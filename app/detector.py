@@ -32,6 +32,7 @@ class Detector:
         self.cfg = cfg
         self.ckpt_path = ckpt_path
         self.model = DualStream(
+            backbone=cfg["model"].get("backbone", "resnet18"),
             pretrained=False,
             use_freq=cfg["model"]["use_freq"],
             use_gate=cfg["model"]["use_gate"],
@@ -134,6 +135,8 @@ class Detector:
 
         cam = self._gradcam(x) if want_cam else None
         gray = cv2.cvtColor(cv2.resize(crop, (224, 224)), cv2.COLOR_BGR2GRAY)
+        gray_f = gray.astype(np.float32) / 255.0
+        hf_energy = float(np.abs(gray_f - cv2.blur(gray_f, (3, 3))).mean())
 
         out = {
             "score": prob,
@@ -147,6 +150,7 @@ class Detector:
             "crop": crop,
             "cam": cam,
             "spectrum": self._spectrum_img(gray),
+            "hf_energy": hf_energy,
         }
         return out
 

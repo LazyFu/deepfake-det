@@ -107,6 +107,7 @@ def main():
     print(f"train batches={len(train_loader)}  val batches={len(val_loader)}")
 
     model = DualStream(
+        backbone=cfg["model"].get("backbone", "resnet18"),
         pretrained=cfg["model"]["pretrained"],
         use_freq=cfg["model"]["use_freq"],
         use_gate=cfg["model"]["use_gate"],

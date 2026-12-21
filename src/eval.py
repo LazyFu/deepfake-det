@@ -47,6 +47,7 @@ def main():
     cfg = ckpt["cfg"]
 
     model = DualStream(
+        backbone=cfg["model"].get("backbone", "resnet18"),
         pretrained=False,
         use_freq=cfg["model"]["use_freq"],
         use_gate=cfg["model"]["use_gate"],

@@ -1,7 +1,12 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torchvision.models import ResNet18_Weights, resnet18
+from torchvision.models import (
+    EfficientNet_B0_Weights,
+    ResNet18_Weights,
+    efficientnet_b0,
+    resnet18,
+)
 
 
 class SRMFilter(nn.Module):
@@ -51,13 +56,21 @@ class FreqBranch(nn.Module):
 
 
 class DualStream(nn.Module):
-    def __init__(self, pretrained=True, use_freq=True, use_gate=True, dropout=0.3):
+    def __init__(self, pretrained=True, use_freq=True, use_gate=True, dropout=0.3,
+                 backbone="resnet18"):
         super().__init__()
-        weights = ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
-        backbone = resnet18(weights=weights)
-        self.rgb_dim = backbone.fc.in_features
-        backbone.fc = nn.Identity()
-        self.rgb = backbone
+        if backbone == "efficientnet_b0":
+            weights = EfficientNet_B0_Weights.IMAGENET1K_V1 if pretrained else None
+            net = efficientnet_b0(weights=weights)
+            self.rgb_dim = net.classifier[-1].in_features
+            net.classifier = nn.Identity()
+        else:
+            weights = ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
+            net = resnet18(weights=weights)
+            self.rgb_dim = net.fc.in_features
+            net.fc = nn.Identity()
+        self.backbone = backbone
+        self.rgb = net
 
         self.use_freq = use_freq
         self.use_gate = use_gate

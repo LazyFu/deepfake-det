@@ -108,7 +108,8 @@ def main():
     cfg = ckpt["cfg"]
     model = DualStream(pretrained=False, use_freq=cfg["model"]["use_freq"],
                        use_gate=cfg["model"]["use_gate"],
-                       dropout=cfg["model"]["dropout"]).to(device)
+                       dropout=cfg["model"]["dropout"],
+                       backbone=cfg["model"].get("backbone", "resnet18")).to(device)
     model.load_state_dict(ckpt["model"])
     model.eval()
 

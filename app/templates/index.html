@@ -9,13 +9,14 @@
   body { margin:0; font-family: system-ui, "Noto Sans CJK SC", sans-serif; color:var(--ink); background:var(--bg); }
   header { padding:28px 32px 18px; background:#fff; border-bottom:1px solid var(--line); }
   h1 { margin:0 0 6px; font-size:22px; }
+  h2 { font-size:17px; margin:0 0 14px; }
   .sub { color:var(--muted); font-size:13px; }
-  main { max-width: 980px; margin: 24px auto 60px; padding: 0 20px; }
+  main { max-width: 1080px; margin: 24px auto 60px; padding: 0 20px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:18px; }
   .drop { border:2px dashed #cbd5e1; border-radius:12px; padding:34px; text-align:center; color:var(--muted); }
   .drop.hover { border-color:#2563eb; background:#eff6ff; }
   .btn { display:inline-block; padding:10px 18px; border-radius:8px; border:1px solid #2563eb;
-         background:#2563eb; color:#fff; font-size:14px; cursor:pointer; }
+         background:#2563eb; color:#fff; font-size:14px; cursor:pointer; text-decoration:none; }
   .btn.ghost { background:#fff; color:#2563eb; }
   .row { display:flex; gap:18px; flex-wrap:wrap; }
   .col { flex:1 1 300px; }
@@ -27,14 +28,34 @@
   .cap { font-size:12px; color:var(--muted); margin:6px 0 0; text-align:center; }
   .hidden { display:none; }
   code { background:#f1f5f9; padding:1px 5px; border-radius:4px; }
+  .flow { display:flex; gap:14px; flex-wrap:wrap; }
+  .step { flex:1 1 320px; background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:14px; font-size:13px; line-height:1.8; }
+  .step b { color:#1d4ed8; }
+  table.data { width:100%; border-collapse:collapse; font-size:12.5px; }
+  table.data th, table.data td { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; }
+  table.data th { background:#f8fafc; color:#374151; font-weight:600; }
+  ul.refs { margin:0; padding-left:20px; color:var(--muted); font-size:12.5px; line-height:2; }
 </style>
 </head>
 <body>
 <header>
-  <h1>深度伪造检测 · 可解释分析演示</h1>
-  <div class="sub">RGB 基线 · 人脸裁剪 → 伪造概率 → Grad-CAM 热图 → 频谱图 → PDF 审计报告</div>
+  <h1>深度伪造检测 · 空域-频域分析与可解释系统</h1>
+  <div class="sub">人脸裁剪 → 伪造概率 → Grad-CAM 热图 → 频谱分析 → 审计报告</div>
 </header>
 <main>
+  <div class="card">
+    <h2>系统总体架构</h2>
+    <div class="flow">
+      <div class="step"><b>离线训练 / 评测</b><br>
+        FF++ C23 与 Celeb-DF → 抽帧裁脸 → 身份隔离划分 → ResNet18（RGB）训练 →
+        同库 / 跨库 / 8 种退化 / 未见方法评测</div>
+      <div class="step"><b>在线服务</b><br>
+        上传图片 → YuNet 人脸裁剪 → RGB 分支打分 → Grad-CAM / FFT 频谱分析 →
+        判定与哈希链审计 → PDF 报告</div>
+    </div>
+    <p class="meta">当前主模型：<code id="ckpt">{{ ckpt }}</code>；频域双流与门控是报告中的消融实验，当前主模型为 RGB 分支。</p>
+  </div>
+
   <div class="card">
     <div id="drop" class="drop">
       <p>拖拽人脸图片到这里，或</p>
@@ -44,7 +65,6 @@
     </div>
     <div style="margin-top:16px" class="row">
       <div class="col meta">
-        当前模型：<code id="ckpt">{{ ckpt }}</code><br>
         使用阈值：<code>{{ '%.4f'|format(threshold_f1) }}</code>（验证集 F1 最优）<br>
         严格阈值：<code>{{ '%.4f'|format(threshold_strict) }}</code>（验证集 FPR≤1%）
       </div>
@@ -68,13 +88,49 @@
     <div class="card">
       <div class="row">
         <div class="col"><img id="heat"><p class="cap">Grad-CAM：模型关注区域</p></div>
-        <div class="col"><img id="spec"><p class="cap">频谱图：log|FFT|</p></div>
+        <div class="col"><img id="spec"><p class="cap">频谱图：log|FFT|（辅助分析）</p></div>
       </div>
+      <p class="meta" id="analysis" style="margin-top:12px"></p>
     </div>
-    <div class="card" style="text-align:center">
-      <a class="btn ghost" id="pdf" target="_blank">下载 PDF 审计报告</a>
-      <span class="meta" id="audit" style="margin-left:14px"></span>
-    </div>
+  </div>
+
+  <div class="card">
+    <h2>评测结果与算法对比</h2>
+    <table class="data">
+      <thead><tr><th>模型</th><th>帧级 ACC@0.5</th><th>帧级 F1@0.5</th><th>帧级 AUC</th><th>视频级 ACC@0.5</th><th>跨库 AUC</th></tr></thead>
+      <tbody>
+      {% for r in model_rows %}
+        <tr><td>{{ r.name }}</td><td>{{ r.acc }}</td><td>{{ r.f1 }}</td><td>{{ r.auc }}</td><td>{{ r.video }}</td><td>{{ r.cross }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="meta">评测集：FF++ C23 测试集 3,600 帧 / 180 条视频；跨库为 Celeb-DF 2,000 张。阈值统一取 0.5。clean 对照无退化增强、无类别权重，强退化下鲁棒性更差；详见报告第 5 章。</p>
+  </div>
+
+  <div class="card">
+    <h2>与现有空域-频域方法的区别</h2>
+    <table class="data">
+      <thead><tr><th>方法</th><th>频域表示</th><th>融合方式</th><th>自适应机制</th></tr></thead>
+      <tbody>
+      {% for r in freq_rows %}
+        <tr><td>{{ r.method }}</td><td>{{ r.freq }}</td><td>{{ r.fusion }}</td><td>{{ r.gate }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="meta">本文在 FFT 幅度谱与 SRM 残差并联、高频能量门控上做了尝试；实验发现门控退化为常数、频域分支无稳定增益（负结果），这也是本项目的主要分析结论之一。</p>
+  </div>
+
+  <div class="card">
+    <h2>参考工作</h2>
+    <ul class="refs">
+      {% for r in refs %}<li>{{ r }}</li>{% endfor %}
+    </ul>
+  </div>
+
+  <div class="card" style="text-align:center">
+    <p class="meta">辅助输出：PDF 报告与审计哈希</p>
+    <a class="btn ghost" id="pdf" target="_blank">下载 PDF 审计报告</a>
+    <span class="meta" id="audit" style="margin-left:14px"></span>
   </div>
 </main>
 
@@ -117,6 +173,10 @@ go.addEventListener('click', async () => {
       `严格阈值 ${d.threshold_strict.toFixed(4)}<br>` +
       `人脸框 ${d.face_box ? d.face_box.join(', ') : '未检测到，使用整图'}<br>` +
       `耗时 ${d.latency_ms} ms · 输入 ${d.input_size[1]}×${d.input_size[0]}`;
+    const hf = d.hf_energy !== undefined ? d.hf_energy.toFixed(4) : '-';
+    document.getElementById('analysis').innerHTML =
+      `高频能量（质量代理）：${hf}。Grad-CAM 高亮区域是模型关注的位置；` +
+      `频谱图为 log|FFT| 辅助分析，当前主模型为 RGB 分支。`;
   } catch (err) {
     alert('检测失败：' + err.message);
   } finally {
