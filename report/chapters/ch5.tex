@@ -13,9 +13,11 @@
 
 \subsection{同库结果}
 
+表~\ref{tab:indomain} 中 E9 为退化训练主模型，E9-clean 为去掉退化增强和类别权重的精度对照。
+
 \begin{table}[H]
 \centering
-\caption{同库结果（测试集 3,600 帧 / 180 条视频）}
+\caption{同库结果（测试集 3,600 帧 / 180 条视频；AUC/TPR 与阈值无关，F1/FPR 取阈值 0.5）}
 \label{tab:indomain}
 \scriptsize
 \setlength{\tabcolsep}{3.5pt}
@@ -27,12 +29,15 @@
 \midrule
 E1 RGB-8ep & 0.8763 & 0.231 & -- & -- & 0.850 & 24.0\% \\
 E2 RGB-280 & 0.9115 & 0.365 & 0.9308 & 0.425 & 0.870 & 16.6\% \\
-\textbf{E9 RGB-580} & \textbf{0.9328} & \textbf{0.596} & \textbf{0.9499} & \textbf{0.700} & \textbf{0.886} & 10.5\% \\
+\textbf{E9 RGB-580} & \textbf{0.9328} & \textbf{0.596} & \textbf{0.9499} & \textbf{0.700} & 0.886 & 10.5\% \\
+E9-clean RGB-580 & 0.9679 & 0.698 & 0.9824 & 0.700 & \textbf{0.942} & 9.5\% \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 E1 暴露了两个问题：训练时 100\% 加退化、测试是干净图，分布不匹配；且按 F1@FPR1\% 选模型噪声大。E2 把退化概率降到 50\%、改按 AUC 选模型、加类别权重，AUC 提升 0.057。E9 把训练身份从 280 扩到 580，AUC 再提升 0.021，低误报召回提升 23 个百分点，说明数据量是此前的瓶颈之一。
+E9-clean 是无退化增强、无类别权重的 clean 对照：帧级 ACC 92.3\%、F1 0.942、视频级 ACC 95.6\%、跨库 AUC 0.744；
+但强退化下更差（JPEG30 AUC 0.772），属于精度与鲁棒性的取舍。
 
 \subsection{双流与门控消融}
 
