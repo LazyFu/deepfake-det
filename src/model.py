@@ -68,7 +68,7 @@ class _GradientReversal(torch.autograd.Function):
 
 class DualStream(nn.Module):
     def __init__(self, pretrained=True, use_freq=True, use_gate=True, dropout=0.3,
-                 backbone="resnet18", num_methods=0, grl_lambda=0.1):
+                 backbone="resnet18", num_methods=0, grl_lambda=0.1, use_phase=False):
         super().__init__()
         if backbone == "efficientnet_b0":
             weights = EfficientNet_B0_Weights.IMAGENET1K_V1 if pretrained else None
@@ -85,9 +85,10 @@ class DualStream(nn.Module):
 
         self.use_freq = use_freq
         self.use_gate = use_gate
+        self.use_phase = use_phase
         if use_freq:
             self.srm = SRMFilter()
-            self.freq = FreqBranch(4, 256)
+            self.freq = FreqBranch(5 if use_phase else 4, 256)
             self.gate = nn.Sequential(
                 nn.Linear(1, 16), nn.ReLU(inplace=True), nn.Linear(16, 1)
             )
@@ -128,7 +129,11 @@ class DualStream(nn.Module):
         )
 
         res = self.srm(gray)
-        f = self.freq(torch.cat([amp, res], dim=1))
+        if self.use_phase:
+            phase = torch.angle(spec) / torch.pi
+            f = self.freq(torch.cat([amp, phase, res], dim=1))
+        else:
+            f = self.freq(torch.cat([amp, res], dim=1))
 
         g = None
         if self.use_gate:

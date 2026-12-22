@@ -68,34 +68,20 @@
 \addcontentsline{toc}{section}{摘要}
 
 \noindent
-深度伪造技术已从早期的自编码器换脸发展到扩散模型生成与商用工具一键换脸，伪造内容的逼真度与获取门槛同时恶化。现有检测方法在单一数据集上准确率很高，但在跨数据集、强压缩以及训练时未见过的生成方法上性能急剧下降。本文以“检测器到底学到了什么”为核心问题，构建了一套可复现的图像级检测与评测流程：以 FaceForensics++ C23 的 580 个身份、约 3.5 万张人脸帧训练 ResNet18 基线，在 Celeb-DF 上做跨库测试，并系统评测 JPEG 压缩、噪声、模糊、下采样、裁剪等退化；在相同测试集上，去掉退化增强的 clean 对照帧级 F1 达 94.2\%、视频级 ACC 达 95.6\%。进一步补全 1000 个身份并采用 EfficientNet-B0 与方法对抗后，同库帧级 ACC 达 94.06\%、F1 达 95.50\%，全量 Celeb-DF（10,103 张）上跨库 AUC 达 0.792、跨库 ACC 达 70.40\%（2,000 张平衡采样为 0.801/70.65\%）。在此基础上实现了 RGB + FFT + SRM 的双流结构与质量感知门控，通过消融实验发现频域分支未带来稳定收益、门控退化为常数；平均频谱分析表明真假图的频域差异主要来自压缩块效应而非生成器指纹，留出一种伪造方法的开集实验（未见 FaceShifter，AUC 0.598）也印证了捷径学习。最终系统以 FastAPI 实现，提供伪造概率、Grad-CAM 热图、频谱图和带哈希链审计的 PDF 报告，单图推理约 11 ms。本文的主要价值不在于刷新指标，而在于用受控实验定位了“同库高指标、跨域失效”的成因，并给出了可复现的评测协议。
+深度伪造技术已从早期的自编码器换脸发展到扩散模型生成与商用工具一键换脸，现有检测方法在单一数据集上指标很高，但在跨数据集、强压缩和未见伪造方法上性能明显下降。本文围绕“空域-频域联合分析如何帮助跨方法泛化”展开：以 FaceForensics++ C23 的 1000 个身份为数据源，主实验每个身份取 1 条真视频 + 2 条伪造视频，按身份划分为 880/60/60（训练 52,691 帧、验证 3,569 帧、测试 3,600 帧），并在完整 Celeb-DF（10,103 张）上做跨库评测。方法上，以 ImageNet 预训练的 EfficientNet-B0 作为 RGB 分支，以 FFT 幅度谱 + 3 个 SRM 噪声残差组成 4 通道频域分支，二者拼接分类；训练时增加 5 类伪造方法分类头，并用梯度反转层（GRL）做方法对抗，使共享特征不依赖具体伪造方法。质量感知门控作为可插拔模块单独做了门控开启/关闭对照：门控开启时同库帧级 ACC 为 94.69\%，但跨库 AUC 为 0.7983；门控关闭的双流 + GRL 主模型跨库 AUC 为 0.8052，因此最终主模型采用门控关闭版本，门控实验完整保留。主模型在 FF++ 上帧级 ACC 为 93.50\%、F1 为 95.14\%、AUC 为 0.9772，视频级 ACC 为 95.00\%、F1 为 96.27\%、AUC 为 0.9896；在完整 Celeb-DF 上跨库 AUC 为 0.8052、ACC 为 69.42\%。与本文参考的来源方法相比，本文跨库 AUC 高于 Xception-c40（65.50）、F3-Net（65.17）、SPSL（76.88）和 SRM（79.44），但低于 ICT（85.71）；由于不同论文的实验协议不完全一致，这一对比只能说明本文在所列来源方法中数值最高，不能宣称整体 SOTA。系统以 FastAPI 实现，单页上传并在网页直接显示报告内容，包括分值、阈值、SHA-256、Grad-CAM、频谱和审计哈希；PDF 报告作为可选导出，热启动单图推理约 16.4 ms。
 
 \vspace{1em}
-\noindent\textbf{关键词：}深度伪造检测；频域分析；跨库泛化；捷径学习；可解释性
+\noindent\textbf{关键词：}深度伪造检测；空域-频域联合分析；梯度反转；跨库泛化；可解释性
 
 \newpage
 \section*{Abstract}
 \addcontentsline{toc}{section}{Abstract}
 
 \noindent
-Deepfake technology has evolved from early autoencoder-based face swapping to diffusion-based
-synthesis and one-click commercial tools, making forged content both more realistic and easier to
-produce. Existing detectors achieve high accuracy on a single dataset but degrade sharply under
-cross-dataset shifts, heavy compression, and unseen generators. This report investigates what a
-detector actually learns. We build a reproducible image-level pipeline: a ResNet18 RGB baseline
-trained on 580 identities (about 35k face frames) from FaceForensics++ C23, evaluated on Celeb-DF
-for cross-dataset generalization and on six degradations; a clean-trained variant reaches 94.2% frame-level F1 and 95.6% video-level accuracy at threshold 0.5, at the cost of robustness. With all 1000 identities, EfficientNet-B0 and method-adversarial training, the frame-level accuracy reaches 94.06% (F1 95.50%) in-domain and 70.40% accuracy (AUC 0.792) on the full 10,103-image Celeb-DF test set (0.801/70.65% on the 2,000-image balanced subset). We further implement a dual-stream model
-with FFT magnitude and SRM residual branches plus a quality-aware gate. Ablations show no stable
-gain from the frequency branch, and the gate collapses to a constant (0.4272 $\pm$ 0.0008).
-Mean-spectrum analysis indicates that the real/fake difference is dominated by axis-aligned
-compression artifacts rather than generator fingerprints; an open-set experiment that holds out
-FaceShifter yields AUC 0.598 despite 0.933 in-domain AUC. The final system, built with FastAPI,
-returns a forgery score, a Grad-CAM heatmap, a spectrum image, and a PDF report with a
-hash-chained audit log; single-image inference takes about 11 ms on GPU and 37 ms on CPU.
+Deepfake detection achieves high scores on a single dataset but degrades under cross-dataset shift and unseen manipulations. This report studies how spatial-frequency dual-stream analysis can improve cross-method generalization. Using FaceForensics++ C23, we select 1000 identities, one real and two forged videos per identity, and split by identity into 880/60/60 (52,691 training, 3,569 validation, and 3,600 test frames). Cross-dataset evaluation uses the full 10,103-image Celeb-DF test set. The RGB branch is an ImageNet-pretrained EfficientNet-B0; the frequency branch takes the FFT magnitude spectrum plus three SRM noise residuals as a four-channel input. A five-way forgery-method classifier with a gradient reversal layer (GRL) is added during training so that the shared representation does not depend on the specific forgery method. A quality-aware gate is kept as an ablation: with the gate enabled, in-domain frame accuracy is 94.69\% but cross-dataset AUC is 0.7983; the final dual-stream + GRL model without the gate reaches 0.8052 cross-dataset AUC, so the gate-off variant is used as the main model while the gate experiment is fully reported. The main model reaches 93.50\% frame accuracy, 95.14\% F1 and 0.9772 AUC on FF++, 95.00\% video-level accuracy and 0.9896 video-level AUC, and 0.8052 AUC / 69.42\% accuracy on the full Celeb-DF test set. Against the source methods used in this work, the cross-dataset AUC is higher than Xception-c40 (65.50), F3-Net (65.17), SPSL (76.88) and SRM (79.44), but lower than ICT (85.71); because the protocols differ across papers, this is not a claim of overall state-of-the-art performance. The system is implemented with FastAPI, shows the report directly on the web page (score, thresholds, SHA-256, Grad-CAM, spectrum, and audit hash), and keeps the PDF report as an optional export; warm single-image inference takes about 16.4 ms.
 
 \vspace{1em}
-\noindent\textbf{Keywords:} deepfake detection; frequency analysis; cross-dataset generalization;
-shortcut learning; interpretability
+\noindent\textbf{Keywords:} deepfake detection; spatial-frequency analysis; gradient reversal; cross-dataset generalization; interpretability
 
 \newpage
 \tableofcontents

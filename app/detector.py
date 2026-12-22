@@ -21,7 +21,7 @@ IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 class Detector:
-    def __init__(self, ckpt_path: str = "runs/full_grl_effb0/best.pt",
+    def __init__(self, ckpt_path: str = "runs/full_freq_grl_effb0/best.pt",
                  device: str | None = None,
                  yunet_path: str = "models/face_detection_yunet_2023mar.onnx"):
         self.device = torch.device(
@@ -37,6 +37,7 @@ class Detector:
             use_freq=cfg["model"]["use_freq"],
             use_gate=cfg["model"]["use_gate"],
             dropout=cfg["model"]["dropout"],
+            use_phase=cfg["model"].get("use_phase", False),
             num_methods=5 if cfg["train"].get("method_adv", False) else 0,
         ).to(self.device)
         self.model.load_state_dict(ckpt["model"])

@@ -9,17 +9,17 @@
   \item \textbf{Celeb-DF Test}（跨库）：10,103 张已裁剪人脸图，真 5,036、假 5,067，与 FF++ 的来源、压缩、人脸分布均不同。
 \end{itemize}
 
-第三方镜像未提供 DeepFakeDetection 与真人视频一致的源 id，无法做身份配对，因此本文子集实际覆盖 \textbf{5 种伪造方法}。
+第三方镜像未提供 DeepFakeDetection 与真人视频一致的源 id，无法做身份配对，因此本文实际覆盖 \textbf{5 种伪造方法}。
 
 \subsection{按身份配对抽样}
 
 FF++ 中 \texttt{000.mp4}（真人）与 \texttt{000\_003.mp4}（用 000 生成的假视频）属于同一个人。若按视频随机抽样，同一个人的真假视频可能被分到训练与测试两侧，模型会学习“这张脸是谁”而不是“这张脸是否被改过”，造成身份泄漏、指标虚高。
 
-本文采用\textbf{按身份配对抽样}：先选身份 id，每个身份取 1 条真视频 + 2 条来自不同方法的假视频。初始抽 400 个身份（1,200 条视频），扩展实验再加 300 个身份（900 条视频），最终训练集覆盖 \textbf{580 个身份}。
+本文采用\textbf{按身份配对抽样}：先选身份 id，每个身份取 1 条真视频 + 2 条来自不同方法的假视频，最终覆盖 \textbf{1,000 个身份}。按身份划分为 880 个训练身份、60 个验证身份、60 个测试身份，训练与测试身份完全隔离。
 
 \subsection{抽帧与人脸对齐}
 
-每条视频按 2 fps 抽帧（FF++ 视频约 10 秒，最多 20 帧），用 OpenCV 的 YuNet 人脸检测器定位最大人脸，外扩 1.4 倍后裁剪为 256$\times$256。最终得到约 2.4 万张（初始）与 4.2 万张（扩展后）人脸帧。裁脸的作用是去除背景干扰，让模型关注面部区域。图~\ref{fig:samples} 给出了真、假样本示例。
+每条视频按 2 fps 抽帧（FF++ 视频约 10 秒，最多 20 帧），用 OpenCV 的 YuNet 人脸检测器定位最大人脸，外扩 1.4 倍后裁剪为 256$\times$256，再缩放到模型输入 224$\times$224。图~\ref{fig:samples} 给出了真、假样本示例。
 
 \begin{figure}[H]
 \centering
@@ -28,67 +28,42 @@ FF++ 中 \texttt{000.mp4}（真人）与 \texttt{000\_003.mp4}（用 000 生成�
 \label{fig:samples}
 \end{figure}
 
-\subsection{身份隔离划分}
-
-按源视频 id 分组划分，初始为 280/60/60 个身份，扩展后为 580/60/60。验证集用于选模型与选阈值，测试集只在最终评估时使用。每次划分后检查训练集与测试集的身份交集，必须为 0。
-
-\subsection{退化生成}
-
-为模拟真实传播链，本文实现 6 类退化，见表~\ref{tab:degrade}。训练时以 50\% 概率随机施加 1--2 种退化，评测时按固定参数施加。
-
-\begin{table}[H]
-\centering
-\caption{评测使用的退化类型}
-\label{tab:degrade}
-\small
-\begin{tabular}{lll}
-\toprule
-退化 & 参数 & 模拟场景 \\
-\midrule
-JPEG 重压缩 & 质量 70/50/30 & 社交平台二次压缩 \\
-高斯噪声 & $\sigma=5$ & 低质量采集、传输噪声 \\
-高斯模糊 & $5\times5$ & 失焦、运动模糊 \\
-下采样 & 0.5 倍后再放大 & 低分辨率 \\
-随机裁剪 & 裁剪 10\% 后放大 & 构图裁剪、缩放 \\
-干净 & 原图 & 对照 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{评测指标与两套口径}
-
-单一阈值下的指标容易掩盖问题，本文同时报告两套口径：
-
-\begin{itemize}
-  \item \textbf{部署口径}：用验证集选出的冻结阈值，报告 F1、召回、FPR。阈值在测试集与跨库数据上\textbf{绝不重调}。
-  \item \textbf{排序口径}：在测试集 ROC 上取 FPR=1\% 与 FPR=10\% 对应的 TPR（TPR@FPR1\%、TPR@FPR10\%），衡量与阈值无关的排序能力。
-\end{itemize}
-
-此外报告 AUC、EER，并对视频做 20 帧平均后的\textbf{视频级}指标。
-
 \subsection{数据规模}
 
 \begin{table}[H]
 \centering
-\caption{数据规模对比（测试集保持不变，保证可比）}
+\caption{本文主实验的数据规模}
 \label{tab:scale}
 \small
 \begin{tabular}{lcc}
 \toprule
-项 & 初始 & 扩展后 \\
+项 & 数值 \\
 \midrule
-训练身份 & 280 & 580 \\
-验证/测试身份 & 60 / 60 & 60 / 60（不变） \\
-训练帧 & 16,800 & 34,719 \\
-训练真假比 & 1:2 & 1:2 \\
-测试帧 & 3,600（180 条视频） & 3,600（不变） \\
+身份数 & 1,000（训练 880 / 验证 60 / 测试 60） \\
+每身份视频 & 1 条真 + 2 条伪造（5 种方法轮转） \\
+训练/验证/测试帧 & 52,691 / 3,569 / 3,600 \\
+训练/验证/测试视频 & 2,640 / 180 / 180 \\
+跨库测试 & 完整 Celeb-DF Test，10,103 张 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
+\subsection{评测指标与口径}
+
+本文主要报告以下指标：
+
+\begin{itemize}
+  \item \textbf{ACC}：判对样本数 / 总样本数；
+  \item \textbf{F1}：精确率与召回率的调和平均；
+  \item \textbf{AUC}：与阈值无关的排序指标；
+  \item \textbf{TPR@FPR=1\%}：低误报区间内的召回。
+\end{itemize}
+
+同库与跨库的主表统一使用阈值 0.5；跨库阈值不做任何目标域调整。验证集上另选出 F1 最优阈值与 FPR$\le$1\% 阈值写入模型，供系统阈值展示与部署参考，但本文的对比表以 0.5 阈值下的 ACC/F1 和阈值无关的 AUC 为主，避免用目标域调参抬高结果。
+
 \subsection{处理流程}
 
-图~\ref{fig:pipeline} 给出了从原始视频到评测的完整流程。
+图~\ref{fig:pipeline} 给出了最终方法的完整流程。
 
 \begin{figure}[H]
 \centering
@@ -97,26 +72,24 @@ JPEG 重压缩 & 质量 70/50/30 & 社交平台二次压缩 \\
   box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, font=\small, fill=gray!6},
   arr/.style={-{Stealth[length=2mm]}, thick}
 ]
-\node[box] (v) {原始视频\\（FF++ C23）};
-\node[box, right=of v] (f) {抽帧\\2 fps};
+\node[box] (v) {FF++ C23\\1,000 身份};
+\node[box, right=of v] (f) {抽帧\\2 fps / 最多 20 帧};
 \node[box, right=of f] (c) {YuNet 裁脸\\256$\times$256};
-\node[box, right=of c] (s) {按身份\\划分};
-\node[box, below=of s] (tr) {训练集\\580 身份};
-\node[box, left=of tr] (va) {验证集\\60 身份};
-\node[box, left=of va] (te) {测试集\\60 身份};
-\node[box, below=of tr] (deg) {随机退化\\50\% 概率};
-\node[box, left=of deg] (m) {ResNet18\\训练};
-\node[box, left=of m] (e) {多口径评测\\同库/跨库/退化};
+\node[box, right=of c] (s) {按身份划分\\880/60/60};
+\node[box, below=of s] (tr) {训练 52,691 帧};
+\node[box, left=of tr] (va) {验证 3,569 帧};
+\node[box, left=of va] (te) {测试 3,600 帧};
+\node[box, below=of tr] (m) {EfficientNet-B0\\RGB + FFT/SRM\\+ GRL 方法对抗};
+\node[box, left=of m] (e) {同库 / 视频级\\完整 Celeb-DF 跨库};
 \draw[arr] (v) -- (f);
 \draw[arr] (f) -- (c);
 \draw[arr] (c) -- (s);
 \draw[arr] (s) -- (tr);
 \draw[arr] (s) -- (va);
 \draw[arr] (s) -- (te);
-\draw[arr] (tr) -- (deg);
-\draw[arr] (deg) -- (m);
+\draw[arr] (tr) -- (m);
 \draw[arr] (m) -- (e);
 \end{tikzpicture}
-\caption{数据处理与评测流程}
+\caption{数据处理与最终模型评测流程}
 \label{fig:pipeline}
 \end{figure}

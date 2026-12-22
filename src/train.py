@@ -115,6 +115,7 @@ def main():
         use_freq=cfg["model"]["use_freq"],
         use_gate=cfg["model"]["use_gate"],
         dropout=cfg["model"]["dropout"],
+        use_phase=cfg["model"].get("use_phase", False),
         num_methods=5 if method_adv else 0,
         grl_lambda=float(cfg["train"].get("grl_lambda", 0.1)),
     ).to(device)

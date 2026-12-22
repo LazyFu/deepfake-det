@@ -5,11 +5,13 @@
 系统采用“推理核心 + Web 服务 + 报告生成 + 审计”四层结构：
 
 \begin{itemize}
-  \item \texttt{app/detector.py}：模型加载、YuNet 人脸裁剪、打分、Grad-CAM、频谱；
+  \item \texttt{app/detector.py}：加载主模型、YuNet 人脸裁剪、打分、Grad-CAM、频谱；
   \item \texttt{app/main.py}：FastAPI 路由、文件落盘、结果 JSON；
-  \item \texttt{app/report.py} + \texttt{app/templates/report.html}：Jinja2 渲染 HTML，WeasyPrint 转 PDF；
+  \item \texttt{app/report.py} + \texttt{app/templates/report.html}：Jinja2 渲染 HTML，WeasyPrint 转 PDF（可选导出）；
   \item \texttt{app/audit.py}：JSONL 哈希链审计日志。
 \end{itemize}
+
+系统默认加载最终双流模型 \texttt{runs/full\_freq\_grl\_effb0/best.pt}（门控关闭、双流 + GRL）。
 
 \subsection{接口}
 
@@ -23,8 +25,8 @@
 方法 & 路径 & 功能 \\
 \midrule
 GET & \texttt{/} & 单页上传界面 \\
-POST & \texttt{/v1/detect/image} & 返回分数、判定、热图/频谱 URL、审计哈希 \\
-GET & \texttt{/v1/report/\{id\}.pdf} & 单页 A4 PDF 报告 \\
+POST & \texttt{/v1/detect/image} & 返回分数、判定、报告字段、热图/频谱 URL、审计哈希 \\
+GET & \texttt{/v1/report/\{id\}.pdf} & 单页 A4 PDF 报告（可选导出） \\
 GET & \texttt{/v1/audit/verify} & 校验审计日志完整性 \\
 GET & \texttt{/healthz} & 健康检查 \\
 \bottomrule
@@ -41,42 +43,34 @@ GET & \texttt{/healthz} & 健康检查 \\
 
 \subsection{界面与报告}
 
-图~\ref{fig:ui} 与图~\ref{fig:pdf} 为系统界面与报告截图。
+界面保持简洁：单页只保留上传区、当前模型与阈值信息；检测后在页面内直接展示报告内容，而非要求先下载 PDF。显示内容与 PDF 报告一致：
 
-\begin{figure}[H]
-\centering
-\screenshot{fig_ui.png}{Web 界面：拖拽上传、伪造概率、Grad-CAM 热图、频谱图、PDF 下载}
-\caption{系统 Web 界面}
-\label{fig:ui}
-\end{figure}
+\begin{itemize}
+  \item 报告编号、生成时间、模型；
+  \item 判定结果（真实/伪造）与伪造概率；
+  \item 原始文件、文件 SHA-256；
+  \item 判定阈值与严格阈值（FPR$\le$1\%）；
+  \item 人脸框、输入尺寸、推理耗时；
+  \item 审计记录哈希；
+  \item 三张图：输入原图、Grad-CAM、频谱图；
+  \item 说明文字与可选的 PDF 下载按钮。
+\end{itemize}
 
-\begin{figure}[H]
-\centering
-\screenshot{fig_pdf.png}{PDF 报告：判定结果、元信息、三张图、审计哈希}
-\caption{PDF 审计报告}
-\label{fig:pdf}
-\end{figure}
-
-除检测结果外，系统界面还展示了：系统总体架构（离线训练/评测与在线服务两条线）、
-评测结果与算法对比表（RGB 退化训练、clean 对照、双流与无门控）、与现有空域-频域方法的区别表、
-参考工作列表。检测结果区在分数之外给出 Grad-CAM 热图、频谱图和高频能量（质量代理）；
-PDF 报告放在页面底部作为辅助输出，用于留存与审计。
+界面中没有架构介绍、评测表或参考文献列表，避免演示时信息过载；这些内容放在实验报告中。Grad-CAM 和频谱图作为辅助分析展示，频谱图不代表最终分类器必须依赖频域分支以外的额外证据。
 
 \subsection{性能}
 
 \begin{table}[H]
 \centering
-\caption{系统性能实测}
+\caption{系统性能实测（RTX 4060 Laptop，EfficientNet-B0 双流模型）}
 \label{tab:perf}
 \small
 \begin{tabular}{lc}
 \toprule
 项 & 结果 \\
 \midrule
-单图推理（热启动，含人脸检测） & 10.9 ms \\
-单图推理（冷启动） & 276.5 ms \\
-批量 10 张（模型加载后） & 17.3 ms/张 \\
-PDF 生成 & 单页约 517 KB \\
+单图推理（热启动，含人脸检测） & 16.4 ms（中位数） \\
+单图推理（热启动） & 18.3 ms（P95） \\
 审计链校验 & 通过 \\
 \bottomrule
 \end{tabular}
@@ -84,4 +78,4 @@ PDF 生成 & 单页约 517 KB \\
 
 \subsection{演示流程}
 
-上传图片 $\rightarrow$ 显示伪造概率、热图、频谱 $\rightarrow$ 下载 PDF。系统默认使用主模型 \texttt{runs/rgb\_700}，阈值固定为验证集 F1 最优值；FPR$\le$1\% 的严格阈值仅用于结果对照，不在界面暴露。
+上传图片 $\rightarrow$ 显示报告内容（分数、文件哈希、阈值、人脸框、耗时、Grad-CAM、频谱、审计哈希）$\rightarrow$ 可选下载 PDF。系统默认模型为双流 + GRL，阈值固定为验证集 F1 最优值；FPR$\le$1\% 的严格阈值仅用于展示对照，不在界面中用于自动切换判定。
