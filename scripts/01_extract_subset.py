@@ -69,6 +69,8 @@ def main():
     ap.add_argument("--out", default="data/raw/ffpp")
     ap.add_argument("--ids", type=int, default=400, help="抽多少个身份")
     ap.add_argument("--fakes-per-id", type=int, default=2, help="每个身份取几条假视频")
+    ap.add_argument("--all-methods", action="store_true",
+                    help="每个身份取全部可用的伪造方法（优先于 fakes-per-id）")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--exclude-csv", default="",
                     help="逗号分隔的 split csv；这些文件里出现过的身份会被排除，用于扩数据")
@@ -85,7 +87,7 @@ def main():
         if not by_class:
             sys.exit("zip 里没找到已知类别，先 unzip -l 看一下结构")
 
-        methods = sorted(c for c in by_class if c != "Real")
+        methods = sorted(c for c in by_class if c not in ("Real", "DeepFakeDetection"))
         print("zip 内视频数量：")
         for cls in sorted(by_class):
             print(f"  {cls:<20s} {len(by_class[cls]):>5d}")
@@ -121,6 +123,11 @@ def main():
 
             avail = [m for m in methods if m in entries]
             used_here = set()
+            if args.all_methods:
+                for m in avail:
+                    info, rel, _ = entries[m][0]
+                    picks.append((m, rel, info, vid))
+                continue
             for _ in range(args.fakes_per_id):
                 cand = [m for m in avail if m not in used_here]
                 if not cand:

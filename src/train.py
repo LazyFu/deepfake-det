@@ -107,6 +107,7 @@ def main():
     train_loader, val_loader = build_loaders(cfg, args.train_csv, args.val_csv)
     print(f"train batches={len(train_loader)}  val batches={len(val_loader)}")
     method_adv = bool(cfg["train"].get("method_adv", False))
+    method_align = bool(cfg["train"].get("method_align", False))
 
     model = DualStream(
         backbone=cfg["model"].get("backbone", "resnet18"),
@@ -160,6 +161,18 @@ def main():
                         loss = loss + float(cfg["train"].get("method_lambda", 0.1)) * F.cross_entropy(
                             parts["method_logits"][mask], method_y[mask]
                         )
+                if method_align and parts is not None and parts.get("feat") is not None:
+                    fake_mask = (y == 1) & (method_y >= 0)
+                    if fake_mask.any():
+                        f = parts["feat"][fake_mask]
+                        m = method_y[fake_mask]
+                        uniq = torch.unique(m)
+                        if len(uniq) > 1:
+                            mu = f.mean(dim=0)
+                            align = f.new_tensor(0.0)
+                            for u in uniq:
+                                align = align + ((f[m == u].mean(dim=0) - mu) ** 2).mean()
+                            loss = loss + float(cfg["train"].get("align_lambda", 0.1)) * align / len(uniq)
                 if consistency > 0:
                     x2 = x + 0.05 * torch.randn_like(x)
                     logits2 = model(x2)

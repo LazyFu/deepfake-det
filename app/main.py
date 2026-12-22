@@ -21,7 +21,7 @@ from app.audit import AuditLog
 from app.detector import Detector
 from app.report import render_report
 
-CKPT = os.getenv("APP_CKPT", "runs/rgb_700/best.pt")
+CKPT = os.getenv("APP_CKPT", "runs/full_grl_effb0/best.pt")
 ROOT = Path("data/app")
 UPLOADS = ROOT / "uploads"
 REPORTS = ROOT / "reports"
@@ -38,17 +38,19 @@ detector = Detector(CKPT)
 audit = AuditLog()
 
 MODEL_ROWS = [
-    {"name": "RGB-580（退化训练，当前）", "acc": "85.6%", "f1": "88.6%", "auc": "0.9328", "video": "89.4%", "cross": "0.7163"},
-    {"name": "RGB-580（clean 对照）", "acc": "92.3%", "f1": "94.2%", "auc": "0.9679", "video": "95.6%", "cross": "0.7444"},
-    {"name": "双流 + 门控", "acc": "83.9%", "f1": "87.5%", "auc": "0.9088", "video": "86.7%", "cross": "0.6666"},
-    {"name": "双流（无门控）", "acc": "83.0%", "f1": "86.6%", "auc": "0.9067", "video": "86.1%", "cross": "0.6823"},
+    {"name": "全量1000身份 + GRL（主模型）", "acc": "94.06%", "f1": "95.50%", "auc": "0.9762", "video": "95.56%", "cross": "0.7923"},
+    {"name": "全量1真+5假 + GRL + 方法对齐（试验）", "acc": "95.50%", "f1": "97.29%", "auc": "0.9851", "video": "97.78%", "cross": "0.7863"},
 ]
 
-FREQ_ROWS = [
-    {"method": "F3-Net", "freq": "DCT 频率分解", "fusion": "RGB 双流 + 频率注意", "gate": "无"},
-    {"method": "SPSL", "freq": "相位谱", "fusion": "空间-相位双流", "gate": "无"},
-    {"method": "SRM", "freq": "SRM 高频残差", "fusion": "与 RGB 特征拼接", "gate": "无"},
-    {"method": "本文", "freq": "FFT 幅度谱 + SRM 残差", "fusion": "同一 4 通道频域分支 + RGB", "gate": "高频能量标量门控（实验中退化）"},
+LIT_ROWS = [
+    {"method": "Xception-c40", "ff": "95.50", "celeb": "65.50"},
+    {"method": "F3-Net", "ff": "97.97", "celeb": "65.17"},
+    {"method": "SPSL", "ff": "96.91", "celeb": "76.88"},
+    {"method": "SRM", "ff": "—", "celeb": "79.44"},
+    {"method": "ICT", "ff": "—", "celeb": "85.71"},
+    {"method": "SBI", "ff": "99.64", "celeb": "93.18"},
+    {"method": "CADDM（Eff-b4）", "ff": "99.79", "celeb": "93.88"},
+    {"method": "本文（全量+GRL）", "ff": "97.62", "celeb": "79.23"},
 ]
 
 REFERENCES = [
@@ -57,6 +59,7 @@ REFERENCES = [
     "F3-Net / SPSL / SRM（ECCV 2020 / CVPR 2021）：频域与噪声残差思路",
     "Grad-CAM（ICCV 2017）：可解释热图",
     "DF40（2024）/ DeepfakeBench（NeurIPS 2023）：评测与性能参照",
+    "Implicit Identity Leakage / CADDM（CVPR 2023）：方法不变性与身份泄漏思路",
 ]
 
 
@@ -74,7 +77,7 @@ def index(request: Request):
          "threshold_strict": detector.threshold,
          "threshold_f1": detector.threshold_f1,
          "model_rows": MODEL_ROWS,
-         "freq_rows": FREQ_ROWS,
+         "lit_rows": LIT_ROWS,
          "refs": REFERENCES},
     )
 

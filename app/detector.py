@@ -21,7 +21,7 @@ IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 class Detector:
-    def __init__(self, ckpt_path: str = "runs/rgb_700/best.pt",
+    def __init__(self, ckpt_path: str = "runs/full_grl_effb0/best.pt",
                  device: str | None = None,
                  yunet_path: str = "models/face_detection_yunet_2023mar.onnx"):
         self.device = torch.device(
@@ -52,7 +52,10 @@ class Detector:
         self.face_det = self._build_face_detector(Path(yunet_path))
 
     def _register_hooks(self):
-        layer = self.model.rgb.layer4[-1].conv2
+        if self.model.backbone == "efficientnet_b0":
+            layer = self.model.rgb.features[-1][0]
+        else:
+            layer = self.model.rgb.layer4[-1].conv2
 
         def fwd(m, i, o):
             self._acts = o.detach()

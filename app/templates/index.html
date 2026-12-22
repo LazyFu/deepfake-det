@@ -47,13 +47,13 @@
     <h2>系统总体架构</h2>
     <div class="flow">
       <div class="step"><b>离线训练 / 评测</b><br>
-        FF++ C23 与 Celeb-DF → 抽帧裁脸 → 身份隔离划分 → ResNet18（RGB）训练 →
+        FF++ C23 与 Celeb-DF → 抽帧裁脸 → 身份隔离划分 → EfficientNet-B0（RGB）训练 →
         同库 / 跨库 / 8 种退化 / 未见方法评测</div>
       <div class="step"><b>在线服务</b><br>
         上传图片 → YuNet 人脸裁剪 → RGB 分支打分 → Grad-CAM / FFT 频谱分析 →
         判定与哈希链审计 → PDF 报告</div>
     </div>
-    <p class="meta">当前主模型：<code id="ckpt">{{ ckpt }}</code>；频域双流与门控是报告中的消融实验，当前主模型为 RGB 分支。</p>
+    <p class="meta">当前主模型：<code id="ckpt">{{ ckpt }}</code>；频域双流与门控是报告中的消融实验，主模型为 EfficientNet-B0 + GRL 方法对抗；频域双流与门控是前期探索，不再作为最终方法。</p>
   </div>
 
   <div class="card">
@@ -104,20 +104,20 @@
       {% endfor %}
       </tbody>
     </table>
-    <p class="meta">评测集：FF++ C23 测试集 3,600 帧 / 180 条视频；跨库为 Celeb-DF 2,000 张。阈值统一取 0.5。clean 对照无退化增强、无类别权重，强退化下鲁棒性更差；详见报告第 5 章。</p>
+    <p class="meta">评测集：FF++ C23 测试集 3,600 帧 / 180 条视频；跨库为 Celeb-DF 全量 10,103 张。阈值统一取 0.5。主模型为全量1000身份+GRL；第二行为补齐全部5种伪造方法+特征对齐的试验，同库更高但跨库略低。</p>
   </div>
 
   <div class="card">
-    <h2>与现有空域-频域方法的区别</h2>
+    <h2>与现有方法的跨库 AUC 对比</h2>
     <table class="data">
-      <thead><tr><th>方法</th><th>频域表示</th><th>融合方式</th><th>自适应机制</th></tr></thead>
+      <thead><tr><th>方法</th><th>FF++ AUC</th><th>Celeb-DF AUC</th></tr></thead>
       <tbody>
-      {% for r in freq_rows %}
-        <tr><td>{{ r.method }}</td><td>{{ r.freq }}</td><td>{{ r.fusion }}</td><td>{{ r.gate }}</td></tr>
+      {% for r in lit_rows %}
+        <tr><td>{{ r.method }}</td><td>{{ r.ff }}</td><td>{{ r.celeb }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
-    <p class="meta">本文在 FFT 幅度谱与 SRM 残差并联、高频能量门控上做了尝试；实验发现门控退化为常数、频域分支无稳定增益（负结果），这也是本项目的主要分析结论之一。</p>
+    <p class="meta">表中均为 AUC（%）；F3-Net/SPSL/SRM 的原论文都报告了 FF++→Celeb-DF 跨库结果。本文主模型跨库 AUC 0.7923，仍低于 SBI/CADDM 的 0.93 量级。</p>
   </div>
 
   <div class="card">
@@ -176,7 +176,7 @@ go.addEventListener('click', async () => {
     const hf = d.hf_energy !== undefined ? d.hf_energy.toFixed(4) : '-';
     document.getElementById('analysis').innerHTML =
       `高频能量（质量代理）：${hf}。Grad-CAM 高亮区域是模型关注的位置；` +
-      `频谱图为 log|FFT| 辅助分析，当前主模型为 RGB 分支。`;
+      `频谱图为 log|FFT| 辅助分析，主模型为 EfficientNet-B0 + GRL 方法对抗；频域双流与门控是前期探索，不再作为最终方法。`;
   } catch (err) {
     alert('检测失败：' + err.message);
   } finally {

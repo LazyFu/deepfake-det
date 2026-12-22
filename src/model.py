@@ -116,7 +116,7 @@ class DualStream(nn.Module):
             if self.num_methods > 0:
                 method_logits = self.method_head(_GradientReversal.apply(feat, self.grl_lambda))
             if return_parts:
-                return logits, {"gate": None, "method_logits": method_logits}
+                return logits, {"gate": None, "method_logits": method_logits, "feat": feat}
             return logits
 
         gray = x.mean(dim=1, keepdim=True)
@@ -146,5 +146,5 @@ class DualStream(nn.Module):
         if self.num_methods > 0:
             method_logits = self.method_head(_GradientReversal.apply(feat, self.grl_lambda))
         if return_parts:
-            return logits, {"gate": g, "method_logits": method_logits}
+            return logits, {"gate": g, "method_logits": method_logits, "feat": feat}
         return logits
