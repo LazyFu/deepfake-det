@@ -52,6 +52,7 @@ def main():
         use_freq=cfg["model"]["use_freq"],
         use_gate=cfg["model"]["use_gate"],
         dropout=cfg["model"]["dropout"],
+        num_methods=5 if cfg["train"].get("method_adv", False) else 0,
     ).to(device)
     model.load_state_dict(ckpt["model"])
 

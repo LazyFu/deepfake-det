@@ -66,6 +66,19 @@
 门控采用高频能量作为标量质量代理。需要指出，该设计在本数据上并未取得稳定增益（见第 5 章），
 因此本文的定位是“空域-频域联合方案的可复现评估与系统实现”，而不是新的 SOTA 检测网络。
 
+\subsection{方法对抗与共性特征}
+
+为了尝试学习不同伪造方法共有的特征，我们在共享特征后增加一个伪造方法分类头，并用梯度反转层（GRL）连接：
+\begin{equation}
+  L = L_{\text{fake}} + \lambda L_{\text{method}}\big(\mathrm{GRL}(f)\big),
+\end{equation}
+其中 $f$ 为共享特征，$L_{\text{method}}$ 是 5 类伪造方法（Deepfakes、Face2Face、FaceShifter、FaceSwap、NeuralTextures）的交叉熵。
+方法分类头被训练去预测样本属于哪种伪造方法，而特征提取器通过 GRL 的反向梯度被训练去“混淆”方法标签。
+训练时只对 fake 样本计算方法损失，real 样本没有方法标签；推理阶段只使用真假分类头，不需要知道方法。
+
+如果特征中混入方法或压缩捷径，方法分类头很容易预测；对抗训练迫使共享特征保留跨方法共有的真假差异。
+这是对老师所提“提取不同伪造方法交集特征”的一种实现尝试；全量数据与 EfficientNet-B0 的训练结果见第 5.10 节。
+
 \subsection{训练策略}
 
 \begin{itemize}

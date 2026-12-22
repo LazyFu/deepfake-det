@@ -230,13 +230,41 @@ ICT\cite{dong2022ict} & 全量 FF++ & -- & 约 0.86 \\
 \midrule
 本文（RGB-580，退化训练） & 580 身份 / 3.5 万帧 & 85.6\% & 0.716 \\
 本文（RGB-580，clean 对照） & 580 身份 / 3.5 万帧 & 92.3\% & 0.744 \\
+本文（EffB0 + 方法对抗，全量） & 880 训练身份 / 5.3 万帧 & 94.1\% & 0.801 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 需要强调，这张表只能看量级，不能逐项比较：公开方法通常使用 720 个以上身份、数十万到百万级训练帧、
-Xception/EfficientNet 级 backbone，并在视频级做评测；本文使用 580 个身份、约 3.5 万帧、ResNet18，
-测试集只有 60 个身份、3,600 帧，且训练与测试身份完全隔离，难度更高。
+Xception/EfficientNet 级 backbone，并在视频级做评测；本文早期结果使用 580 个身份、约 3.5 万帧、ResNet18，
+全量结果使用 880 个训练身份、约 5.3 万帧、EfficientNet-B0；测试集只有 60 个身份、3,600 帧，且训练与测试身份完全隔离，难度更高。
+
+\begin{table}[H]
+\centering
+\caption{FF++ 训练 → Celeb-DF 测试的跨库 AUC 对比（文献数值取自 \cite{dong2023iil} 表 3）}
+\label{tab:cross-lit}
+\small
+\begin{tabular}{lccc}
+\toprule
+方法 & Backbone & FF++ AUC & Celeb-DF AUC \\
+\midrule
+MAT & Efficient-b4 & 99.61 & 68.44 \\
+SLADD & Xception & 98.40 & 79.70 \\
+Face-X-ray & HRNet & 99.17 & 80.58 \\
+PCL+I2G & ResNet-34 & 99.11 & 90.03 \\
+SBI & Efficient-b4 & 99.64 & 93.18 \\
+CADDM & ResNet-34 & 99.70 & 91.15 \\
+CADDM & Efficient-b3 & 99.78 & 93.08 \\
+CADDM & Efficient-b4 & 99.79 & 93.88 \\
+\midrule
+本文（全量 + 方法对抗） & Efficient-b0 & 97.62 & 80.09 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+表~\ref{tab:cross-lit} 中文献方法均在 FF++ 上训练、在 Celeb-DF 上测试，指标均为 AUC（\%）。
+本文 0.801 比 MAT、SLADD、Face-X-ray 高，但明显低于 PCL+I2G、SBI 和 CADDM 的 0.90--0.94，
+说明"提取交集特征"的方向有效但还远未做到文献的强度；同时本文训练数据、backbone 和评测协议与文献并不完全相同，不能据此直接宣称更强。
 
 差距的主要来源有四点：
 
@@ -252,3 +280,34 @@ ACC 降到 65.5\%、召回 48.4\%。这说明模型的主要短板在低误报�
 作为对照，clean 训练（无退化增强、无类别权重）在阈值 0.5 下帧级 ACC 92.3\%、F1 94.2\%、
 视频级 ACC 95.6\%，跨库 AUC 0.744；但其在强退化下更脆弱（JPEG30 AUC 0.772），
 体现了精度与鲁棒性之间的取舍。
+
+\subsection{全量数据与方法对抗补充实验}
+
+在第 5.2 节的 580 身份实验之后，我们补全了 FF++ 的剩余 300 个身份，使数据覆盖 1000 个身份：
+训练 880 个身份（52,691 帧）、验证 60 个身份（3,569 帧）、测试 60 个身份（3,600 帧），训练与测试身份不重叠。
+模型改为 EfficientNet-B0，去掉退化增强和类别权重（clean 设置），训练时加入第 4.5 节的梯度反转方法分类头
+（$\lambda=0.1$），共 15 epoch，按验证集 AUC 选出第 10 轮。推理时只使用真假分类头。
+
+\begin{table}[H]
+\centering
+\caption{全量数据 + 方法对抗模型的同库与跨库结果（阈值 0.5）}
+\label{tab:fullgrl}
+\small
+\begin{tabular}{lccccc}
+\toprule
+评测 & ACC & F1 & AUC & TPR@1\% & FPR \\
+\midrule
+FF++ 同库（3,600 帧） & 94.06\% & 95.50\% & 0.9762 & 0.758 & 7.08\% \\
+FF++ 同库（180 视频，聚合） & 95.56\% & 96.64\% & 0.9903 & 0.933 & 5.00\% \\
+Celeb-DF 跨库（2,000 张） & 70.65\% & 74.15\% & 0.8009 & 0.081 & 42.90\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+与 580 身份的 clean 对照相比，跨库 AUC 从 0.744 提升到 0.801、跨库 ACC 从 65.8\% 提升到 70.65\%，
+同库帧级 ACC 从 92.3\% 提升到 94.06\%，视频级 ACC 为 95.56\%（AUC 0.9903）；但距离 0.94 的跨库 AUC 仍有明显差距，
+也低于表~\ref{tab:cross-lit} 中 SBI/CADDM 的 0.93 量级。需要说明：全量实验同时改变了训练身份数、
+backbone（ResNet18 → EfficientNet-B0）和损失（加入方法对抗），因此不能把提升全部归因于方法对抗；
+它只是我们按\"共性特征\"思路做的一次组合尝试。跨库 AUC 的提升说明方向有一定作用，
+但离老师要求的 0.94 仍需更强的共性建模或更大的模型/数据，不能靠调阈值达到。
+

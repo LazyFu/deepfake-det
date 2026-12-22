@@ -55,9 +55,20 @@ class FreqBranch(nn.Module):
         return self.net(x).flatten(1)
 
 
+class _GradientReversal(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, x, lambd):
+        ctx.lambd = lambd
+        return x.view_as(x)
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        return -ctx.lambd * grad_output, None
+
+
 class DualStream(nn.Module):
     def __init__(self, pretrained=True, use_freq=True, use_gate=True, dropout=0.3,
-                 backbone="resnet18"):
+                 backbone="resnet18", num_methods=0, grl_lambda=0.1):
         super().__init__()
         if backbone == "efficientnet_b0":
             weights = EfficientNet_B0_Weights.IMAGENET1K_V1 if pretrained else None
@@ -90,13 +101,23 @@ class DualStream(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(256, 2),
         )
+        self.num_methods = num_methods
+        self.grl_lambda = grl_lambda
+        if num_methods > 0:
+            self.method_head = nn.Linear(feat_dim, num_methods)
 
     def forward(self, x, return_parts=False):
         r = self.rgb(x)
 
         if not self.use_freq:
-            logits = self.head(r)
-            return (logits, {"gate": None}) if return_parts else logits
+            feat = r
+            logits = self.head(feat)
+            method_logits = None
+            if self.num_methods > 0:
+                method_logits = self.method_head(_GradientReversal.apply(feat, self.grl_lambda))
+            if return_parts:
+                return logits, {"gate": None, "method_logits": method_logits}
+            return logits
 
         gray = x.mean(dim=1, keepdim=True)
 
@@ -119,7 +140,11 @@ class DualStream(nn.Module):
             g = torch.sigmoid(self.gate(q))
             f = f * g
 
-        logits = self.head(torch.cat([r, f], dim=1))
+        feat = torch.cat([r, f], dim=1)
+        logits = self.head(feat)
+        method_logits = None
+        if self.num_methods > 0:
+            method_logits = self.method_head(_GradientReversal.apply(feat, self.grl_lambda))
         if return_parts:
-            return logits, {"gate": g}
+            return logits, {"gate": g, "method_logits": method_logits}
         return logits

@@ -50,7 +50,8 @@ def build_loaders(cfg, train_csv, val_csv):
     degrade_prob = float(cfg["train"].get("degrade_prob", 0.5))
 
     train_ds = DeepfakeDataset(
-        train_csv, size=size, train=True, degrade_prob=degrade_prob
+        train_csv, size=size, train=True, degrade_prob=degrade_prob,
+        return_method=bool(cfg["train"].get("method_adv", False)),
     )
     val_ds = DeepfakeDataset(val_csv, size=size, train=False)
     train_loader = DataLoader(
@@ -105,6 +106,7 @@ def main():
 
     train_loader, val_loader = build_loaders(cfg, args.train_csv, args.val_csv)
     print(f"train batches={len(train_loader)}  val batches={len(val_loader)}")
+    method_adv = bool(cfg["train"].get("method_adv", False))
 
     model = DualStream(
         backbone=cfg["model"].get("backbone", "resnet18"),
@@ -112,6 +114,8 @@ def main():
         use_freq=cfg["model"]["use_freq"],
         use_gate=cfg["model"]["use_gate"],
         dropout=cfg["model"]["dropout"],
+        num_methods=5 if method_adv else 0,
+        grl_lambda=float(cfg["train"].get("grl_lambda", 0.1)),
     ).to(device)
 
     opt = torch.optim.AdamW(
@@ -136,15 +140,26 @@ def main():
         total, n = 0.0, 0
         t0 = time.time()
         pbar = tqdm(train_loader, desc=f"epoch {epoch}")
-        for x, y in pbar:
-            x = x.to(device, non_blocking=True)
-            y = y.to(device, non_blocking=True)
+        for batch in pbar:
+            x = batch[0].to(device, non_blocking=True)
+            y = batch[1].to(device, non_blocking=True)
+            method_y = batch[2].to(device, non_blocking=True) if len(batch) > 2 else None
             opt.zero_grad(set_to_none=True)
 
             ctx = torch.autocast("cuda") if use_amp else nullcontext()
             with ctx:
-                logits = model(x)
+                if method_adv:
+                    logits, parts = model(x, return_parts=True)
+                else:
+                    logits = model(x)
+                    parts = None
                 loss = F.cross_entropy(logits, y, weight=cls_w)
+                if method_adv and parts is not None and parts.get("method_logits") is not None:
+                    mask = (y == 1) & (method_y >= 0)
+                    if mask.any():
+                        loss = loss + float(cfg["train"].get("method_lambda", 0.1)) * F.cross_entropy(
+                            parts["method_logits"][mask], method_y[mask]
+                        )
                 if consistency > 0:
                     x2 = x + 0.05 * torch.randn_like(x)
                     logits2 = model(x2)

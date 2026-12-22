@@ -109,7 +109,8 @@ def main():
     model = DualStream(pretrained=False, use_freq=cfg["model"]["use_freq"],
                        use_gate=cfg["model"]["use_gate"],
                        dropout=cfg["model"]["dropout"],
-                       backbone=cfg["model"].get("backbone", "resnet18")).to(device)
+                       backbone=cfg["model"].get("backbone", "resnet18"),
+                       num_methods=5 if cfg["train"].get("method_adv", False) else 0).to(device)
     model.load_state_dict(ckpt["model"])
     model.eval()
 
