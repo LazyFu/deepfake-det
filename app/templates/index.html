@@ -9,9 +9,9 @@
   body { margin:0; font-family: system-ui, "Noto Sans CJK SC", sans-serif; color:var(--ink); background:var(--bg); }
   header { padding:28px 32px 18px; background:#fff; border-bottom:1px solid var(--line); }
   h1 { margin:0 0 6px; font-size:22px; }
-  h2 { font-size:17px; margin:0 0 14px; }
+  h2 { font-size:18px; margin:0 0 8px; }
   .sub { color:var(--muted); font-size:13px; }
-  main { max-width: 1080px; margin: 24px auto 60px; padding: 0 20px; }
+  main { max-width: 900px; margin: 24px auto 60px; padding: 0 20px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:18px; }
   .drop { border:2px dashed #cbd5e1; border-radius:12px; padding:34px; text-align:center; color:var(--muted); }
   .drop.hover { border-color:#2563eb; background:#eff6ff; }
@@ -19,8 +19,7 @@
          background:#2563eb; color:#fff; font-size:14px; cursor:pointer; text-decoration:none; }
   .btn.ghost { background:#fff; color:#2563eb; }
   .row { display:flex; gap:18px; flex-wrap:wrap; }
-  .col { flex:1 1 300px; }
-  .score { font-size:44px; font-weight:700; margin:0; }
+  .col { flex:1 1 240px; }
   .badge { display:inline-block; padding:4px 12px; border-radius:999px; color:#fff; font-size:13px; }
   .badge.fake { background:var(--fake); } .badge.real { background:var(--real); }
   .meta { color:var(--muted); font-size:12.5px; line-height:1.9; }
@@ -28,34 +27,21 @@
   .cap { font-size:12px; color:var(--muted); margin:6px 0 0; text-align:center; }
   .hidden { display:none; }
   code { background:#f1f5f9; padding:1px 5px; border-radius:4px; }
-  .flow { display:flex; gap:14px; flex-wrap:wrap; }
-  .step { flex:1 1 320px; background:#f8fafc; border:1px solid var(--line); border-radius:8px; padding:14px; font-size:13px; line-height:1.8; }
-  .step b { color:#1d4ed8; }
-  table.data { width:100%; border-collapse:collapse; font-size:12.5px; }
-  table.data th, table.data td { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; }
-  table.data th { background:#f8fafc; color:#374151; font-weight:600; }
-  ul.refs { margin:0; padding-left:20px; color:var(--muted); font-size:12.5px; line-height:2; }
+  .verdict { font-size:18px; font-weight:700; margin:10px 0 14px; }
+  .verdict.fake { color:var(--fake); } .verdict.real { color:var(--real); }
+  table.report { width:100%; border-collapse:collapse; margin-top:6px; }
+  table.report th, table.report td { border:1px solid var(--line); padding:8px 10px; text-align:left; font-size:13px; }
+  table.report th { background:#f8fafc; width:24%; color:#374151; font-weight:600; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; word-break:break-all; }
+  .note { color:var(--muted); font-size:12px; line-height:1.8; margin:0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>深度伪造检测 · 空域-频域分析与可解释系统</h1>
-  <div class="sub">人脸裁剪 → 伪造概率 → Grad-CAM 热图 → 频谱分析 → 审计报告</div>
+  <h1>深度伪造检测演示</h1>
+  <div class="sub">EfficientNet-B0 · 人脸裁剪 → 伪造概率 → Grad-CAM 热图 → 频谱图</div>
 </header>
 <main>
-  <div class="card">
-    <h2>系统总体架构</h2>
-    <div class="flow">
-      <div class="step"><b>离线训练 / 评测</b><br>
-        FF++ C23 与 Celeb-DF → 抽帧裁脸 → 身份隔离划分 → EfficientNet-B0（RGB）训练 →
-        同库 / 跨库 / 8 种退化 / 未见方法评测</div>
-      <div class="step"><b>在线服务</b><br>
-        上传图片 → YuNet 人脸裁剪 → RGB 分支打分 → Grad-CAM / FFT 频谱分析 →
-        判定与哈希链审计 → PDF 报告</div>
-    </div>
-    <p class="meta">当前主模型：<code id="ckpt">{{ ckpt }}</code>；频域双流与门控是报告中的消融实验，主模型为 EfficientNet-B0 + GRL 方法对抗；频域双流与门控是前期探索，不再作为最终方法。</p>
-  </div>
-
   <div class="card">
     <div id="drop" class="drop">
       <p>拖拽人脸图片到这里，或</p>
@@ -65,7 +51,8 @@
     </div>
     <div style="margin-top:16px" class="row">
       <div class="col meta">
-        使用阈值：<code>{{ '%.4f'|format(threshold_f1) }}</code>（验证集 F1 最优）<br>
+        当前模型：<code id="ckpt">{{ ckpt }}</code><br>
+        判定阈值：<code>{{ '%.4f'|format(threshold_f1) }}</code>（验证集 F1 最优）<br>
         严格阈值：<code>{{ '%.4f'|format(threshold_strict) }}</code>（验证集 FPR≤1%）
       </div>
       <div class="col" style="text-align:right">
@@ -76,61 +63,31 @@
 
   <div id="result" class="hidden">
     <div class="card">
-      <div class="row">
-        <div class="col">
-          <p class="meta">伪造概率</p>
-          <p class="score" id="score">–</p>
-          <p><span class="badge" id="verdict">–</span></p>
-        </div>
-        <div class="col meta" id="details"></div>
-      </div>
+      <h2>深度伪造检测报告</h2>
+      <div class="sub" id="r-meta"></div>
+      <div class="verdict" id="r-verdict"></div>
+      <table class="report">
+        <tr><th>原始文件</th><td id="r-filename"></td></tr>
+        <tr><th>文件 SHA-256</th><td class="mono" id="r-sha"></td></tr>
+        <tr><th>判定阈值</th><td id="r-threshold"></td></tr>
+        <tr><th>严格阈值（FPR≤1%）</th><td id="r-threshold-strict"></td></tr>
+        <tr><th>人脸框</th><td id="r-face"></td></tr>
+        <tr><th>输入尺寸</th><td id="r-input-size"></td></tr>
+        <tr><th>推理耗时</th><td id="r-latency"></td></tr>
+        <tr><th>审计记录哈希</th><td class="mono" id="r-audit"></td></tr>
+      </table>
     </div>
     <div class="card">
       <div class="row">
-        <div class="col"><img id="heat"><p class="cap">Grad-CAM：模型关注区域</p></div>
-        <div class="col"><img id="spec"><p class="cap">频谱图：log|FFT|（辅助分析）</p></div>
+        <div class="col"><img id="input-img"><p class="cap">输入原图</p></div>
+        <div class="col"><img id="heat-img"><p class="cap">Grad-CAM 关注区域</p></div>
+        <div class="col"><img id="spec-img"><p class="cap">频谱图 log|FFT|</p></div>
       </div>
-      <p class="meta" id="analysis" style="margin-top:12px"></p>
     </div>
-  </div>
-
-  <div class="card">
-    <h2>评测结果与算法对比</h2>
-    <table class="data">
-      <thead><tr><th>模型</th><th>帧级 ACC@0.5</th><th>帧级 F1@0.5</th><th>帧级 AUC</th><th>视频级 ACC@0.5</th><th>跨库 AUC</th></tr></thead>
-      <tbody>
-      {% for r in model_rows %}
-        <tr><td>{{ r.name }}</td><td>{{ r.acc }}</td><td>{{ r.f1 }}</td><td>{{ r.auc }}</td><td>{{ r.video }}</td><td>{{ r.cross }}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <p class="meta">评测集：FF++ C23 测试集 3,600 帧 / 180 条视频；跨库为 Celeb-DF 全量 10,103 张。阈值统一取 0.5。主模型为全量1000身份+GRL；第二行为补齐全部5种伪造方法+特征对齐的试验，同库更高但跨库略低。</p>
-  </div>
-
-  <div class="card">
-    <h2>与现有方法的跨库 AUC 对比</h2>
-    <table class="data">
-      <thead><tr><th>方法</th><th>FF++ AUC</th><th>Celeb-DF AUC</th></tr></thead>
-      <tbody>
-      {% for r in lit_rows %}
-        <tr><td>{{ r.method }}</td><td>{{ r.ff }}</td><td>{{ r.celeb }}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <p class="meta">表中均为 AUC（%）；F3-Net/SPSL/SRM 的原论文都报告了 FF++→Celeb-DF 跨库结果。本文主模型跨库 AUC 0.7923，仍低于 SBI/CADDM 的 0.93 量级。</p>
-  </div>
-
-  <div class="card">
-    <h2>参考工作</h2>
-    <ul class="refs">
-      {% for r in refs %}<li>{{ r }}</li>{% endfor %}
-    </ul>
-  </div>
-
-  <div class="card" style="text-align:center">
-    <p class="meta">辅助输出：PDF 报告与审计哈希</p>
-    <a class="btn ghost" id="pdf" target="_blank">下载 PDF 审计报告</a>
-    <span class="meta" id="audit" style="margin-left:14px"></span>
+    <div class="card">
+      <p class="note">说明：本报告由自动检测系统生成。伪造概率是模型输出，不等同于事实认定；阈值来自验证集，跨数据集使用时存在分布偏移风险。审计日志采用哈希链（每条记录包含前一条的 SHA-256），可通过 /v1/audit/verify 校验完整性。</p>
+      <p style="margin:12px 0 0"><a class="btn ghost" id="pdf" target="_blank">下载 PDF 审计报告（辅助）</a></p>
+    </div>
   </div>
 </main>
 
@@ -151,6 +108,8 @@ fileInput.addEventListener('change', e => pick(e.target.files[0]));
 ['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('hover'); }));
 drop.addEventListener('drop', e => { if (e.dataTransfer.files.length) pick(e.dataTransfer.files[0]); });
 
+function setText(id, value) { document.getElementById(id).textContent = value; }
+
 go.addEventListener('click', async () => {
   if (!current) return;
   go.disabled = true; go.textContent = '检测中…';
@@ -160,23 +119,23 @@ go.addEventListener('click', async () => {
     if (!r.ok) throw new Error(await r.text());
     const d = await r.json();
     document.getElementById('result').classList.remove('hidden');
-    document.getElementById('score').textContent = (d.score*100).toFixed(2) + '%';
-    const v = document.getElementById('verdict');
-    v.textContent = d.verdict === 'fake' ? '判定：伪造' : '判定：真实';
-    v.className = 'badge ' + d.verdict;
-    document.getElementById('heat').src = d.artifacts.heatmap + '?t=' + Date.now();
-    document.getElementById('spec').src = d.artifacts.spectrum + '?t=' + Date.now();
+    setText('r-meta', `报告编号 ${d.id} · 生成时间 ${d.ts} · 模型 ${d.ckpt}`);
+    const v = document.getElementById('r-verdict');
+    v.className = 'verdict ' + d.verdict;
+    v.textContent = `判定结果：${d.verdict === 'fake' ? '伪造' : '真实'}（伪造概率 ${(d.score*100).toFixed(2)}%）`;
+    setText('r-filename', d.filename);
+    setText('r-sha', d.sha256);
+    setText('r-threshold', `${d.threshold.toFixed(4)}（验证集 F1 最优）`);
+    setText('r-threshold-strict', d.threshold_strict.toFixed(4));
+    setText('r-face', d.face_box ? d.face_box.join(', ') : '未检测到人脸，使用整图');
+    setText('r-input-size', `${d.input_size[1]} × ${d.input_size[0]}`);
+    setText('r-latency', `${d.latency_ms} ms`);
+    setText('r-audit', d.audit_hash);
+    document.getElementById('input-img').src = d.artifacts.input + '?t=' + Date.now();
+    document.getElementById('heat-img').src = d.artifacts.heatmap + '?t=' + Date.now();
+    document.getElementById('spec-img').src = d.artifacts.spectrum + '?t=' + Date.now();
     document.getElementById('pdf').href = d.artifacts.pdf;
-    document.getElementById('audit').textContent = '审计哈希 ' + d.audit_hash.slice(0, 16) + '…';
-    document.getElementById('details').innerHTML =
-      `阈值 ${d.threshold.toFixed(4)}（验证集 F1 最优）<br>` +
-      `严格阈值 ${d.threshold_strict.toFixed(4)}<br>` +
-      `人脸框 ${d.face_box ? d.face_box.join(', ') : '未检测到，使用整图'}<br>` +
-      `耗时 ${d.latency_ms} ms · 输入 ${d.input_size[1]}×${d.input_size[0]}`;
-    const hf = d.hf_energy !== undefined ? d.hf_energy.toFixed(4) : '-';
-    document.getElementById('analysis').innerHTML =
-      `高频能量（质量代理）：${hf}。Grad-CAM 高亮区域是模型关注的位置；` +
-      `频谱图为 log|FFT| 辅助分析，主模型为 EfficientNet-B0 + GRL 方法对抗；频域双流与门控是前期探索，不再作为最终方法。`;
+    document.getElementById('result').scrollIntoView({behavior:'smooth', block:'start'});
   } catch (err) {
     alert('检测失败：' + err.message);
   } finally {
