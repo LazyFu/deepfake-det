@@ -265,6 +265,31 @@ CADDM & Efficient-b4 & 99.79 & 93.88 \\
 \end{tabular}
 \end{table}
 
+\begin{table}[H]
+\centering
+\caption{与本文思路来源论文的跨库 AUC 对比（FF++→Celeb-DF，AUC \%）}
+\label{tab:source}
+\small
+\begin{tabular}{lcc}
+\toprule
+方法 & FF++ AUC & Celeb-DF AUC \\
+\midrule
+Xception-c40\cite{rossler2019ffpp} & 95.50 & 65.50 \\
+F3-Net\cite{qian2020f3net} & 97.97 & 65.17 \\
+SPSL\cite{liu2021spsl} & 96.91 & 76.88 \\
+SRM\cite{luo2021srm} & -- & 79.44 \\
+ICT\cite{dong2022ict} & -- & 85.71 \\
+\midrule
+本文（EffB0 + 方法对抗，全量） & 97.62 & 79.23 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+上表数值均取自原文的 AUC（\%）：Xception-c40、F3-Net、SPSL 取自 SPSL 论文表 3，SRM 取自 SRM 论文表 5，ICT 取自其论文。
+F3-Net、SPSL、SRM 都报告了 FF++→Celeb-DF 跨库结果，因此可以和本文直接对照（预处理与划分仍不完全相同）。
+本文全量结果高于 Xception、F3-Net、SPSL，接近 SRM 的 79.44，但低于 ICT（85.71）、SBI（93.18）和 CADDM（93.88）。
+这说明本文的方法在“来源论文”这条线上大约与 SRM 同档，还没有进入 ICT/SBI/CADDM 的强泛化档。
+
 表~\ref{tab:cross-lit} 中文献方法均在 FF++ 上训练、在 Celeb-DF 上测试，指标均为 AUC（\%）。
 其中 CADDM 为 CVPR 2023 论文~\cite{dong2023iil} 提出的 ID-unaware Deepfake Detection Model（代码库名 CADDM），
 该文 Table 3 的标题明确写“All methods were trained on FF++”，测试列包含 FF++、Celeb-DF 与 DFDC-V2，因此其 Celeb-DF 数值是跨库 AUC，不是准确率。
