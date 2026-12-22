@@ -266,6 +266,8 @@ CADDM & Efficient-b4 & 99.79 & 93.88 \\
 \end{table}
 
 表~\ref{tab:cross-lit} 中文献方法均在 FF++ 上训练、在 Celeb-DF 上测试，指标均为 AUC（\%）。
+其中 CADDM 为 CVPR 2023 论文~\cite{dong2023iil} 提出的 ID-unaware Deepfake Detection Model（代码库名 CADDM），
+该文 Table 3 的标题明确写“All methods were trained on FF++”，测试列包含 FF++、Celeb-DF 与 DFDC-V2，因此其 Celeb-DF 数值是跨库 AUC，不是准确率。
 本文全量结果 0.792 高于 MAT 的 68.44，但低于 SLADD 的 79.70、Face-X-ray 的 80.58，更明显低于 PCL+I2G、SBI 和 CADDM 的 0.90--0.94，
 说明"提取交集特征"的方向有效但还远未做到文献的强度；同时本文训练数据、backbone 和评测协议与文献并不完全相同，不能据此直接宣称更强。
 
