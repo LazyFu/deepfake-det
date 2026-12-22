@@ -48,8 +48,6 @@ LIT_ROWS = [
     {"method": "SPSL", "ff": "96.91", "celeb": "76.88"},
     {"method": "SRM", "ff": "—", "celeb": "79.44"},
     {"method": "ICT", "ff": "—", "celeb": "85.71"},
-    {"method": "SBI", "ff": "99.64", "celeb": "93.18"},
-    {"method": "CADDM（Eff-b4）", "ff": "99.79", "celeb": "93.88"},
     {"method": "本文（全量+GRL）", "ff": "97.62", "celeb": "79.23"},
 ]
 
@@ -59,7 +57,6 @@ REFERENCES = [
     "F3-Net / SPSL / SRM（ECCV 2020 / CVPR 2021）：频域与噪声残差思路",
     "Grad-CAM（ICCV 2017）：可解释热图",
     "DF40（2024）/ DeepfakeBench（NeurIPS 2023）：评测与性能参照",
-    "Implicit Identity Leakage / CADDM（CVPR 2023）：方法不变性与身份泄漏思路",
 ]
 
 
