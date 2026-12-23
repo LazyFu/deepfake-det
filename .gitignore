@@ -24,12 +24,5 @@ docs/experiments/batch.csv
 *.mp4
 
 # LaTeX 中间文件
-report/*.aux
-report/*.log
-report/*.out
-report/*.toc
-report/*.lof
-report/*.lot
-report/*.fls
-report/*.fdb_latexmk
-report/*.synctex.gz
+report/
+docs/
