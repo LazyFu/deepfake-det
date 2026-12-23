@@ -1,4 +1,4 @@
-"""FastAPI 服务：上传图片 → 伪造分数 + 热图 + 频谱图 + PDF 报告 + 审计日志。"""
+"""FastAPI 服务：单图/批量检测 → 伪造分数 + 热图 + 频谱图 + PDF 报告 + 审计日志。"""
 from __future__ import annotations
 
 import hashlib
@@ -15,6 +15,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 from app.audit import AuditLog
@@ -22,6 +23,7 @@ from app.detector import Detector
 from app.report import render_report
 
 CKPT = os.getenv("APP_CKPT", "runs/full_freq_grl_effb0/best.pt")
+MAX_BATCH_FILES = int(os.getenv("APP_MAX_BATCH", "200"))
 ROOT = Path("data/app")
 UPLOADS = ROOT / "uploads"
 REPORTS = ROOT / "reports"
@@ -29,7 +31,7 @@ RESULTS = ROOT / "results"
 for d in (UPLOADS, REPORTS, RESULTS):
     d.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Deepfake Detection Demo", version="1.0")
+app = FastAPI(title="Deepfake Detection Demo", version="1.1")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.mount("/artifacts", StaticFiles(directory=str(REPORTS)), name="artifacts")
 templates = Jinja2Templates(directory="app/templates")
@@ -37,63 +39,18 @@ templates = Jinja2Templates(directory="app/templates")
 detector = Detector(CKPT)
 audit = AuditLog()
 
-MODEL_ROWS = [
-    {"name": "全量1000身份 + GRL（主模型）", "acc": "94.06%", "f1": "95.50%", "auc": "0.9762", "video": "95.56%", "cross": "0.7923"},
-    {"name": "全量1真+5假 + GRL + 方法对齐（试验）", "acc": "95.50%", "f1": "97.29%", "auc": "0.9851", "video": "97.78%", "cross": "0.7863"},
-]
-
-LIT_ROWS = [
-    {"method": "Xception-c40", "ff": "95.50", "celeb": "65.50"},
-    {"method": "F3-Net", "ff": "97.97", "celeb": "65.17"},
-    {"method": "SPSL", "ff": "96.91", "celeb": "76.88"},
-    {"method": "SRM", "ff": "—", "celeb": "79.44"},
-    {"method": "ICT", "ff": "—", "celeb": "85.71"},
-    {"method": "本文（全量+GRL）", "ff": "97.62", "celeb": "79.23"},
-]
-
-REFERENCES = [
-    "FaceForensics++（ICCV 2019）：数据集与 C23 评测协议",
-    "Celeb-DF（CVPR 2020）：跨库测试集",
-    "F3-Net / SPSL / SRM（ECCV 2020 / CVPR 2021）：频域与噪声残差思路",
-    "Grad-CAM（ICCV 2017）：可解释热图",
-    "DF40（2024）/ DeepfakeBench（NeurIPS 2023）：评测与性能参照",
-]
-
 
 def _save_png(path: Path, img: np.ndarray) -> None:
     cv2.imwrite(str(path), img, [int(cv2.IMWRITE_PNG_COMPRESSION), 3])
 
 
-@app.get("/")
-def index(request: Request):
-    # Starlette 1.x 的新签名：TemplateResponse(request, name, context)
-    return templates.TemplateResponse(
-        request,
-        "index.html",
-        {"ckpt": CKPT,
-         "threshold_strict": detector.threshold,
-         "threshold_f1": detector.threshold_f1,
-         "model_rows": MODEL_ROWS,
-         "lit_rows": LIT_ROWS,
-         "refs": REFERENCES},
-    )
-
-
-@app.get("/healthz")
-def healthz():
-    return {"ok": True, "ckpt": CKPT, "device": str(detector.device),
-            "threshold_strict": detector.threshold,
-            "threshold_f1": detector.threshold_f1}
-
-
-@app.post("/v1/detect/image")
-async def detect_image(file: UploadFile = File(...)):
-    raw = await file.read()
+def _run_detection(raw: bytes, filename: str) -> dict:
+    """对一张图片做检测并落盘；单图和批量共用。"""
     if not raw:
-        raise HTTPException(400, "空文件")
+        raise ValueError("空文件")
     img = Detector.decode(raw)
     if img is None:
-        raise HTTPException(400, "无法解码图片")
+        raise ValueError("无法解码图片")
 
     rid = uuid.uuid4().hex[:12]
     ts = datetime.now().isoformat(timespec="seconds")
@@ -119,7 +76,7 @@ async def detect_image(file: UploadFile = File(...)):
     result = {
         "id": rid,
         "ts": ts,
-        "filename": file.filename or "upload.jpg",
+        "filename": Path(filename or "upload.jpg").name,
         "sha256": sha,
         "score": round(out["score"], 6),
         "threshold": thr,
@@ -144,7 +101,77 @@ async def detect_image(file: UploadFile = File(...)):
     result["audit_hash"] = rec["hash"]
     # 先写审计哈希再落盘，PDF 报告需要它
     (RESULTS / f"{rid}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2))
+    return result
+
+
+@app.get("/")
+def index(request: Request):
+    # Starlette 1.x 的新签名：TemplateResponse(request, name, context)
+    return templates.TemplateResponse(
+        request,
+        "index.html",
+        {"ckpt": CKPT,
+         "threshold_strict": detector.threshold,
+         "threshold_f1": detector.threshold_f1,
+         "max_batch": MAX_BATCH_FILES},
+    )
+
+
+@app.get("/healthz")
+def healthz():
+    return {"ok": True, "ckpt": CKPT, "device": str(detector.device),
+            "threshold_strict": detector.threshold,
+            "threshold_f1": detector.threshold_f1,
+            "max_batch": MAX_BATCH_FILES}
+
+
+@app.post("/v1/detect/image")
+async def detect_image(file: UploadFile = File(...)):
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(400, "空文件")
+    try:
+        result = await run_in_threadpool(_run_detection, raw, file.filename or "upload.jpg")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return JSONResponse(result)
+
+
+@app.post("/v1/detect/batch")
+async def detect_batch(files: list[UploadFile] = File(...)):
+    """批量检测：每个文件都走与单图相同的检测/落盘/审计流程。"""
+    if not files:
+        raise HTTPException(400, "没有选择文件")
+    if len(files) > MAX_BATCH_FILES:
+        raise HTTPException(400, f"一次最多处理 {MAX_BATCH_FILES} 张图片，当前选择了 {len(files)} 张")
+
+    items: list[dict] = []
+    ok = failed = 0
+    for f in files:
+        name = Path(f.filename or "upload.jpg").name
+        raw = await f.read()
+        if not raw:
+            items.append({"ok": False, "filename": name, "error": "空文件"})
+            failed += 1
+            continue
+        try:
+            result = await run_in_threadpool(_run_detection, raw, name)
+            result["ok"] = True
+            items.append(result)
+            ok += 1
+        except ValueError as e:
+            items.append({"ok": False, "filename": name, "error": str(e)})
+            failed += 1
+
+    return JSONResponse({
+        "count": len(items),
+        "ok": ok,
+        "failed": failed,
+        "threshold": detector.threshold_f1,
+        "threshold_strict": detector.threshold,
+        "max_batch": MAX_BATCH_FILES,
+        "items": items,
+    })
 
 
 @app.get("/v1/report/{rid}.pdf")

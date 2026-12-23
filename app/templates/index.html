@@ -18,10 +18,13 @@
   .btn { display:inline-block; padding:10px 18px; border-radius:8px; border:1px solid #2563eb;
          background:#2563eb; color:#fff; font-size:14px; cursor:pointer; text-decoration:none; }
   .btn.ghost { background:#fff; color:#2563eb; }
+  .btn.small { padding:6px 12px; font-size:12.5px; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
   .row { display:flex; gap:18px; flex-wrap:wrap; }
   .col { flex:1 1 240px; }
   .badge { display:inline-block; padding:4px 12px; border-radius:999px; color:#fff; font-size:13px; }
   .badge.fake { background:var(--fake); } .badge.real { background:var(--real); }
+  .badge.error { background:#6b7280; }
   .meta { color:var(--muted); font-size:12.5px; line-height:1.9; }
   img { width:100%; border-radius:8px; border:1px solid var(--line); }
   .cap { font-size:12px; color:var(--muted); margin:6px 0 0; text-align:center; }
@@ -34,6 +37,29 @@
   table.report th { background:#f8fafc; width:24%; color:#374151; font-weight:600; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; word-break:break-all; }
   .note { color:var(--muted); font-size:12px; line-height:1.8; margin:0; }
+
+  /* 批量检测 */
+  .batch-controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .batch-chosen { margin:12px 0 0; }
+  .batch-result-head { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+  .batch-list { display:flex; flex-direction:column; gap:10px; margin-top:12px; }
+  details.batch-item { border:1px solid var(--line); border-radius:10px; background:#fff; overflow:hidden; }
+  details.batch-item > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:12px; padding:10px 12px; }
+  details.batch-item > summary::-webkit-details-marker { display:none; }
+  details.batch-item > summary:hover { background:#f8fafc; }
+  .batch-thumb { width:68px; height:68px; object-fit:cover; border-radius:8px; border:1px solid var(--line);
+                 flex:0 0 auto; margin:0; }
+  .batch-head { flex:1; min-width:0; }
+  .batch-name { font-size:13.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .batch-line { font-size:13px; color:#374151; margin-top:5px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .batch-prob { font-weight:700; }
+  .batch-toggle { color:var(--muted); font-size:12px; flex:0 0 auto; }
+  .batch-detail { padding:4px 12px 14px; border-top:1px solid var(--line); }
+  .batch-detail .row { gap:12px; }
+  .batch-detail .col { flex:1 1 180px; }
+  .batch-error { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--line);
+                 border-radius:10px; background:#fff; color:var(--muted); font-size:13px; }
+  .batch-error .batch-name { color:var(--ink); }
 </style>
 </head>
 <body>
@@ -80,13 +106,40 @@
     <div class="card">
       <div class="row">
         <div class="col"><img id="input-img"><p class="cap">输入原图</p></div>
-        <div class="col"><img id="heat-img"><p class="cap">Grad-CAM 关注区域</p></div>
+        <div class="col"><img id="heat-img"><p class="cap">双流 Grad-CAM（RGB+频域，伪造类证据）</p></div>
         <div class="col"><img id="spec-img"><p class="cap">频谱图 log|FFT|</p></div>
       </div>
     </div>
     <div class="card">
       <p class="note">说明：本报告由自动检测系统生成。伪造概率是模型输出，不等同于事实认定；阈值来自验证集，跨数据集使用时存在分布偏移风险。审计日志采用哈希链（每条记录包含前一条的 SHA-256），可通过 /v1/audit/verify 校验完整性。</p>
       <p style="margin:12px 0 0"><a class="btn ghost" id="pdf" target="_blank">下载 PDF 审计报告（辅助）</a></p>
+    </div>
+  </div>
+
+  <div class="card" id="batch-card">
+    <h2>批量检测</h2>
+    <p class="note">一次选择多张图片或整个文件夹，逐张给出伪造概率。处理完后每张默认折叠，只显示缩略图和真假判断；点击一行可以展开或收起详细报告。</p>
+    <div class="batch-controls">
+      <input id="batch-files" type="file" accept="image/*" multiple style="display:none">
+      <label for="batch-files" class="btn ghost">选择多张图片</label>
+      <input id="batch-dir" type="file" accept="image/*" webkitdirectory directory multiple style="display:none">
+      <label for="batch-dir" class="btn ghost">选择文件夹</label>
+      <button class="btn" id="batch-go" disabled>开始批量检测</button>
+    </div>
+    <p class="meta batch-chosen" id="batch-chosen">尚未选择图片</p>
+    <p class="meta" id="batch-status"></p>
+  </div>
+
+  <div id="batch-result" class="hidden">
+    <div class="card">
+      <div class="batch-result-head">
+        <div>
+          <h2 style="margin-bottom:4px">批量检测结果</h2>
+          <div class="sub" id="batch-summary"></div>
+        </div>
+        <button class="btn ghost small" id="batch-toggle-all">全部展开</button>
+      </div>
+      <div id="batch-list" class="batch-list"></div>
     </div>
   </div>
 </main>
@@ -141,6 +194,172 @@ go.addEventListener('click', async () => {
   } finally {
     go.disabled = false; go.textContent = '开始检测';
   }
+});
+
+// ---------- 批量检测 ----------
+const IMG_EXT = /\.(jpe?g|png|webp|bmp|tiff?)$/i;
+const batchFilesInput = document.getElementById('batch-files');
+const batchDirInput = document.getElementById('batch-dir');
+const batchGo = document.getElementById('batch-go');
+const batchChosen = document.getElementById('batch-chosen');
+const batchStatus = document.getElementById('batch-status');
+const batchResult = document.getElementById('batch-result');
+const batchList = document.getElementById('batch-list');
+const batchSummary = document.getElementById('batch-summary');
+const batchToggleAll = document.getElementById('batch-toggle-all');
+let batchFiles = [];
+
+function isImageFile(f) {
+  return (f.type && f.type.startsWith('image/')) || IMG_EXT.test(f.name || '');
+}
+function setBatchFiles(fileList) {
+  const all = Array.from(fileList || []);
+  batchFiles = all.filter(isImageFile);
+  const ignored = all.length - batchFiles.length;
+  if (!batchFiles.length) {
+    batchChosen.textContent = all.length ? `选中的 ${all.length} 个文件里没有可识别的图片（支持 jpg/png/webp/bmp/tif）` : '尚未选择图片';
+  } else {
+    const totalMb = batchFiles.reduce((s, f) => s + f.size, 0) / 1024 / 1024;
+    const firstFolder = batchFiles.find(f => f.webkitRelativePath)?.webkitRelativePath?.split('/')[0];
+    let msg = `已选 ${batchFiles.length} 张图片，共 ${totalMb.toFixed(1)} MB`;
+    if (firstFolder) msg += `（文件夹：${firstFolder}）`;
+    if (ignored) msg += `，忽略 ${ignored} 个非图片文件`;
+    batchChosen.textContent = msg;
+  }
+  batchGo.disabled = batchFiles.length === 0;
+  batchStatus.textContent = '';
+  batchResult.classList.add('hidden');
+  batchList.innerHTML = '';
+}
+batchFilesInput.addEventListener('change', e => { setBatchFiles(e.target.files); e.target.value = ''; });
+batchDirInput.addEventListener('change', e => { setBatchFiles(e.target.files); e.target.value = ''; });
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function metaRow(label, value, mono) {
+  const tr = document.createElement('tr');
+  tr.appendChild(el('th', null, label));
+  tr.appendChild(el('td', mono ? 'mono' : null, value));
+  return tr;
+}
+function reportTable(d) {
+  const t = el('table', 'report');
+  t.appendChild(metaRow('原始文件', d.filename));
+  t.appendChild(metaRow('文件 SHA-256', d.sha256, true));
+  t.appendChild(metaRow('判定阈值', `${d.threshold.toFixed(4)}（验证集 F1 最优）`));
+  t.appendChild(metaRow('严格阈值（FPR≤1%）', d.threshold_strict.toFixed(4)));
+  t.appendChild(metaRow('人脸框', d.face_box ? d.face_box.join(', ') : '未检测到人脸，使用整图'));
+  t.appendChild(metaRow('输入尺寸', `${d.input_size[1]} × ${d.input_size[0]}`));
+  t.appendChild(metaRow('推理耗时', `${d.latency_ms} ms`));
+  t.appendChild(metaRow('审计记录哈希', d.audit_hash, true));
+  return t;
+}
+function figure(src, cap) {
+  const box = el('div', 'col');
+  const img = el('img');
+  img.src = src;
+  img.alt = cap;
+  img.loading = 'lazy';
+  box.appendChild(img);
+  box.appendChild(el('p', 'cap', cap));
+  return box;
+}
+function batchDetail(d) {
+  const wrap = el('div', 'batch-detail');
+  wrap.appendChild(reportTable(d));
+  const row = el('div', 'row');
+  row.style.marginTop = '12px';
+  row.appendChild(figure(d.artifacts.input, '输入原图'));
+  row.appendChild(figure(d.artifacts.heatmap, '双流 Grad-CAM（RGB+频域，伪造类证据）'));
+  row.appendChild(figure(d.artifacts.spectrum, '频谱图 log|FFT|'));
+  wrap.appendChild(row);
+  const p = el('p');
+  p.style.margin = '12px 0 0';
+  const a = el('a', 'btn ghost small', '下载 PDF 审计报告（辅助）');
+  a.href = d.artifacts.pdf;
+  a.target = '_blank';
+  p.appendChild(a);
+  wrap.appendChild(p);
+  return wrap;
+}
+function renderBatchItem(d) {
+  if (!d.ok) {
+    const item = el('div', 'batch-error');
+    item.appendChild(el('span', 'badge error', '失败'));
+    const name = el('span', 'batch-name', d.filename || '未知文件');
+    item.appendChild(name);
+    item.appendChild(el('span', null, d.error || '处理失败'));
+    return item;
+  }
+  const details = el('details', 'batch-item');
+  const summary = el('summary');
+  const thumb = el('img', 'batch-thumb');
+  thumb.src = d.artifacts.input;
+  thumb.alt = '缩略图';
+  thumb.loading = 'lazy';
+  summary.appendChild(thumb);
+
+  const head = el('div', 'batch-head');
+  head.appendChild(el('div', 'batch-name', d.filename));
+  const line = el('div', 'batch-line');
+  line.appendChild(el('span', 'badge ' + d.verdict, d.verdict === 'fake' ? '伪造' : '真实'));
+  const prob = el('span', 'batch-prob', `伪造概率 ${(d.score * 100).toFixed(2)}%`);
+  line.appendChild(prob);
+  line.appendChild(el('span', null, `耗时 ${d.latency_ms} ms`));
+  head.appendChild(line);
+  summary.appendChild(head);
+
+  const toggle = el('span', 'batch-toggle', '点击展开');
+  summary.appendChild(toggle);
+  details.appendChild(summary);
+  details.appendChild(batchDetail(d));
+  details.addEventListener('toggle', () => {
+    toggle.textContent = details.open ? '点击收起' : '点击展开';
+  });
+  return details;
+}
+batchGo.addEventListener('click', async () => {
+  if (!batchFiles.length) return;
+  batchGo.disabled = true;
+  batchGo.textContent = '批量检测中…';
+  batchStatus.textContent = `正在检测 ${batchFiles.length} 张图片，请稍候…`;
+  batchResult.classList.add('hidden');
+  batchList.innerHTML = '';
+  const fd = new FormData();
+  batchFiles.forEach(f => fd.append('files', f, f.name));
+  try {
+    const r = await fetch('/v1/detect/batch', { method: 'POST', body: fd });
+    if (!r.ok) {
+      let msg = await r.text();
+      try { const j = JSON.parse(msg); msg = j.detail || msg; } catch (_) {}
+      throw new Error(msg);
+    }
+    const data = await r.json();
+    const items = data.items || [];
+    batchResult.classList.remove('hidden');
+    batchSummary.textContent = `共 ${data.count} 张：伪造 ${items.filter(x => x.ok && x.verdict === 'fake').length} 张，真实 ${items.filter(x => x.ok && x.verdict === 'real').length} 张，失败 ${data.failed} 张`;
+    items.forEach((d, i) => batchList.appendChild(renderBatchItem(d)));
+    batchToggleAll.textContent = '全部展开';
+    batchToggleAll.disabled = !items.some(x => x.ok);
+    batchStatus.textContent = data.failed ? `处理完成：${data.ok} 张成功，${data.failed} 张失败` : `处理完成：${data.ok} 张`;
+    if (items.length) batchResult.scrollIntoView({behavior:'smooth', block:'start'});
+  } catch (err) {
+    batchStatus.textContent = '批量检测失败：' + err.message;
+    alert('批量检测失败：' + err.message);
+  } finally {
+    batchGo.disabled = false;
+    batchGo.textContent = '开始批量检测';
+  }
+});
+batchToggleAll.addEventListener('click', () => {
+  const items = Array.from(batchList.querySelectorAll('details.batch-item'));
+  const open = batchToggleAll.textContent.trim() === '全部展开';
+  items.forEach(d => { d.open = open; });
+  batchToggleAll.textContent = open ? '全部收起' : '全部展开';
 });
 </script>
 </body>

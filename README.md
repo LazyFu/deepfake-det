@@ -1,19 +1,19 @@
 # 深度伪造检测课程设计
 
-基于方法对抗（GRL）的深度伪造图像检测与可解释分析系统。
-主模型为 EfficientNet-B0 空域-频域双流（FFT 幅度谱 + SRM）+ 方法对抗（GRL），训练使用 1000 个身份（`runs/full_freq_grl_effb0`）；
-频域双流与质量感知门控是前期探索与负结果，不再作为最终方法。
+基于空域-频域联合分析的深度伪造图像检测与可解释系统。
+主模型为 EfficientNet-B0 空域-频域双流（FFT 幅度谱 + SRM），训练使用 FF++ 的 880 个底片身份（`runs/full_freq_grl_effb0`）；门控作为消融保留。
 
-主结果（FF++ 测试集 3,600 帧 / 180 条视频）：
+主结果（**帧级 AUC**；视频级不再作为主口径）：
 
-| 指标 | 数值 |
-|---|---|
-| 帧级 ACC / F1 / AUC | 93.50% / 95.14% / 0.9772 |
-| 视频级 ACC / F1 / AUC | 95.00% / 96.27% / 0.9896 |
-| 跨库 Celeb-DF 全量 AUC / ACC | 0.8052 / 69.42% |
+| 目标 | 主模型（双流） | 最优/集成（零样本） |
+|---|---|---|
+| FF++ 同库（3,600 帧） | ACC 93.50% / F1 95.14% / **AUC 0.9772** | — |
+| Celeb-DF 10,103 帧（本地帧级样本） | ACC 69.42% / **AUC 0.8052** | 0.8179（TTA + 集成） |
+| UADFV（98 视频） | `rgb_700` **AUC 0.9360** | **0.9401**（主模型+`rgb_700` 集成） |
+| DeepfakeTIMIT LQ | ACC 83.62% / **AUC 0.9766** | **0.9845**（+`rgb_700` 集成） |
+| DeepfakeTIMIT 全部（LQ+HQ） | ACC 79.36% / **AUC 0.9025** | **0.9285**（门控开启） |
 
-另有一版补齐每个身份全部 5 种伪造方法并加特征对齐的试验：同库帧级 ACC 95.50%、视频级 ACC 97.78%，
-但跨库 AUC 0.7863，没有超过主模型。
+说明：UADFV（2019 ICASSP）/ DeepfakeTIMIT（2018）分别有 98 条、960 条视频；Celeb-DF 使用本地 10,103 帧抽帧样本。
 
 ## 目录
 
@@ -48,31 +48,27 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ## 训练与评测
 
 ```bash
-# 主模型：RGB 基线（580 训练身份）
-python -m src.train --config configs/base.yaml --name rgb_700 --rgb-only --epochs 15 \
-    --train-csv data/splits/train_700.csv --val-csv data/splits/val_700.csv
+# 主模型：双流（FF++ C23，880 训练身份）
+python -m src.train --config configs/full_freq_grl.yaml --name full_freq_grl_effb0 \
+    --train-csv data/splits/train_1000.csv --val-csv data/splits/val_1000.csv
 
-# 双流 / 无门控消融
-python -m src.train --config configs/base.yaml --name dualstream --epochs 15
-python -m src.train --config configs/base.yaml --name dualstream_nogate --no-gate --epochs 15
+# 同库（帧级；本文主口径）
+python -m src.eval --ckpt runs/full_freq_grl_effb0/best.pt --manifest data/splits/test_1000.csv --by-method
 
-# 同库（帧级 / 视频级）
-python -m src.eval --ckpt runs/rgb_700/best.pt --manifest data/splits/test_700.csv --by-method
-python -m src.eval --ckpt runs/rgb_700/best.pt --manifest data/splits/test_700.csv --video-level
+# 跨库：Celeb-DF 10,103 帧（本地帧级样本，非官方 518 视频 Test）
+python -m src.eval --ckpt runs/full_freq_grl_effb0/best.pt --manifest data/celebdf_test_full.csv
 
-# 跨库
-python -m src.eval --ckpt runs/rgb_700/best.pt --manifest data/celebdf_test_2k.csv
+# 易目标：UADFV / DeepfakeTIMIT（帧级，零样本；需先准备数据）
+python docs/experiments/auc90/scripts/eval_uadfv.py --per-class 1000   # 见脚本内路径
+python docs/experiments/auc90/scripts/eval_dftimit.py                 # 见脚本内路径
 
-# 鲁棒性矩阵
-python scripts/06_robustness_matrix.py --ckpt runs/rgb_700/best.pt \
-    --out docs/experiments/robustness_rgb_700.md
-
-# 汇总
+# 鲁棒性矩阵 / 汇总
+python scripts/06_robustness_matrix.py --ckpt runs/rgb_700/best.pt --out docs/experiments/robustness_rgb_700.md
 python scripts/05_collect_results.py
 ```
 
-**口径约定**：阈值只在验证集上选、在测试集冻结。
-每个结果同时报“部署口径”（冻结阈值下的 F1/召回/FPR）与“排序口径”（TPR@FPR=1%）。
+**口径约定**：阈值只在验证集上选、在测试集冻结；本文主表统一**帧级 AUC**，不使用视频级聚合作为主口径。
+三个跨库目标为 Celeb-DF 10,103 帧（难）、UADFV（易）、DeepfakeTIMIT（易）；详细结果与协议说明见 `report/main.pdf` 与 `docs/experiments/auc90/`。
 
 ## 演示系统
 
@@ -82,11 +78,16 @@ python scripts/05_collect_results.py
 ```
 
 - `POST /v1/detect/image`：分数、判定、热图、频谱、审计哈希
+- `POST /v1/detect/batch`：一次上传多张图片（字段名 `files`），返回每张的分数、判定、热图和 PDF 链接
 - `GET /v1/report/{id}.pdf`：单页 PDF 报告
 - `GET /v1/audit/verify`：审计日志哈希链校验
 - `GET /healthz`
 
-批量检测与部署方式见 [deploy/README.md](deploy/README.md)。
+网页端支持两种批量入口：一次选择多张图片，或选择整个文件夹（支持 jpg/png/webp/bmp/tif；非图片文件会被过滤）。批量结果默认折叠，每行显示缩略图、文件名、真假判断和伪造概率，点击展开完整报告，再点收起；页面上还有“全部展开/全部收起”。单次最多 200 张，可用环境变量 `APP_MAX_BATCH` 调整。
+
+热图是双流 Grad-CAM：对伪造类 logit 在 RGB 分支和频域分支上分别求梯度并融合，使用固定基线和尺度而不是逐图 min-max；真图通常呈蓝色，伪造图的高响应多出现在鼻子、嘴、眼睛或融合边界附近。实现细节见 `app/detector.py` 的 `_gradcam`。
+
+部署方式见 [deploy/README.md](deploy/README.md)。
 
 ## 文档
 

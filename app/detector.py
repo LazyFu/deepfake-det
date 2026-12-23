@@ -18,6 +18,14 @@ YUNET_URL = (
 )
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+# Grad-CAM 显示参数。逐图 min-max 会把真图的弱响应也拉到红色，这里改成
+# 固定基线/尺度；参数是在验证集样本上粗略标定的，只影响可视化，不影响模型打分。
+CAM_RGB_FLOOR = 0.03
+CAM_RGB_SCALE = 0.15
+CAM_FREQ_FLOOR = 0.011
+CAM_FREQ_SCALE = 0.008
+CAM_RGB_WEIGHT = 0.45
+CAM_FREQ_WEIGHT = 0.55
 
 
 class Detector:
@@ -49,6 +57,8 @@ class Detector:
 
         self._acts = None
         self._grads = None
+        self._freq_acts = None
+        self._freq_grads = None
         self._register_hooks()
         self.face_det = self._build_face_detector(Path(yunet_path))
 
@@ -66,6 +76,20 @@ class Detector:
 
         layer.register_forward_hook(fwd)
         layer.register_full_backward_hook(bwd)
+
+        if self.model.use_freq:
+            # 频域分支最后一层池化：取它的输入（28×28 特征图）和 grad_input。
+            # 不直接挂 ReLU，避免 inplace 操作和 backward hook 冲突。
+            freq_layer = self.model.freq.net[12]
+
+            def freq_fwd(m, i, o):
+                self._freq_acts = i[0].detach()
+
+            def freq_bwd(m, gi, go):
+                self._freq_grads = gi[0].detach()
+
+            freq_layer.register_forward_hook(freq_fwd)
+            freq_layer.register_full_backward_hook(freq_bwd)
 
     def _build_face_detector(self, path: Path):
         if not path.exists():
@@ -102,16 +126,38 @@ class Detector:
         return x.to(self.device)
 
     def _gradcam(self, x) -> np.ndarray:
+        """伪造类（index=1）的双流 Grad-CAM（RGB + 频域分支）。
+
+        注意两个容易误解的点：
+        1. 这里固定对伪造类 logit 反传，而不是对预测类别反传；
+        2. 使用固定基线/尺度并融合两路响应，不逐图做 min-max。逐图
+           min-max 会把真图里很弱的响应也拉到 1.0，看起来整张图都是红色。
+        """
         self.model.zero_grad(set_to_none=True)
         x = x.clone().requires_grad_(True)
         logits = self.model(x)
         logits[0, 1].backward()
         act, grad = self._acts[0], self._grads[0]          # (C,H,W)
         w = grad.mean(dim=(1, 2), keepdim=True)
-        cam = torch.relu((w * act).sum(0)).detach().cpu().numpy()
-        cam = cam - cam.min()
-        cam = cam / (cam.max() + 1e-8)
-        return cam
+        cam_rgb = torch.relu((w * act).sum(0)).detach().cpu().numpy()
+        cam_rgb = np.clip(
+            (cam_rgb - CAM_RGB_FLOOR) / CAM_RGB_SCALE, 0.0, 1.0
+        )
+        cam_rgb = cv2.resize(cam_rgb, (224, 224))
+
+        if self._freq_acts is not None and self._freq_grads is not None:
+            f_act, f_grad = self._freq_acts, self._freq_grads
+            wf = f_grad.mean(dim=(2, 3), keepdim=True)
+            cam_freq = torch.relu((wf * f_act).sum(1))[0].detach().cpu().numpy()
+            cam_freq = np.clip(
+                (cam_freq - CAM_FREQ_FLOOR) / CAM_FREQ_SCALE, 0.0, 1.0
+            )
+            cam_freq = cv2.resize(cam_freq, (224, 224))
+            return np.clip(
+                CAM_RGB_WEIGHT * cam_rgb + CAM_FREQ_WEIGHT * cam_freq,
+                0.0, 1.0,
+            )
+        return cam_rgb
 
     @staticmethod
     def _spectrum_img(gray: np.ndarray) -> np.ndarray:
