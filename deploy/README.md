@@ -1,11 +1,10 @@
 # 部署说明
 
-三种方式，按需要选：
+从仓库根目录执行下列命令。本机运行前请按 [README](../README.md#克隆后启动) 安装依赖。
 
 ## 1. 本机运行（开发/演示）
 
 ```bash
-cd /home/lazyfu/work/deepfake-det
 source .venv/bin/activate
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 # 浏览器打开 http://127.0.0.1:8000
@@ -35,7 +34,7 @@ journalctl -u deepfake -f
 
 ## 4. Docker
 
-在仓库根目录构建（需要把模型权重一起打进去）：
+在仓库根目录构建（默认打包仓库中的 RGB 权重）：
 
 ```bash
 docker build -f deploy/Dockerfile -t deepfake-det:1.0 .
@@ -55,7 +54,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `APP_CKPT` | `runs/rgb_700/best.pt` | 模型权重路径 |
+| `APP_CKPT` | `runs/full_freq_grl_effb0/best.pt` | Docker 和 systemd 示例显式指定 `runs/rgb_700/best.pt` |
 
 ## 数据目录
 
@@ -74,5 +73,5 @@ data/app/audit.jsonl 审计日志（哈希链）
 
 ```bash
 curl http://127.0.0.1:8000/healthz
-# {"ok":true,"ckpt":"runs/rgb_700/best.pt","device":"cuda",...}
+# {"ok":true,"ckpt":"runs/full_freq_grl_effb0/best.pt","device":"cuda",...}
 ```

@@ -32,7 +32,6 @@ for d in (UPLOADS, REPORTS, RESULTS):
     d.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Deepfake Detection Demo", version="1.1")
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
 app.mount("/artifacts", StaticFiles(directory=str(REPORTS)), name="artifacts")
 templates = Jinja2Templates(directory="app/templates")
 

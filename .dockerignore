@@ -1,0 +1,15 @@
+**
+!app/
+!app/**
+!src/
+!src/**
+!configs/
+!configs/**
+!models/
+!models/**
+!runs/
+runs/*
+!runs/rgb_700/
+runs/rgb_700/*
+!runs/rgb_700/best.pt
+**/__pycache__/

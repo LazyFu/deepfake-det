@@ -15,7 +15,13 @@ data/frames_extra/
 data/app/
 data/*.log
 data/*.csv
-runs/
+/runs/*
+!/runs/full_freq_grl_effb0/
+!/runs/rgb_700/
+/runs/full_freq_grl_effb0/*
+/runs/rgb_700/*
+!/runs/full_freq_grl_effb0/best.pt
+!/runs/rgb_700/best.pt
 docs/experiments/batch.csv
 *.log
 
